@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Бюджет">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<title>Бюджет</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--card2:#20242d;--fg:#eef0f4;--mut:#8b92a1;--line:#2a2f3a;
+--green:#2fbf71;--yellow:#e6b422;--blue:#4a90e2;--red:#e05252;--acc:#7c8cff}
+@media (prefers-color-scheme:light){:root{--bg:#f3f4f7;--card:#fff;--card2:#f0f1f5;--fg:#14161b;--mut:#6b7280;--line:#e3e5ea}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Segoe UI,Roboto,sans-serif}
+body{padding:env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom))}
+main{max-width:720px;margin:0 auto;padding:12px 14px 70px}
+h1{font-size:22px;margin:10px 2px 12px}
+h2{font-size:15px;color:var(--mut);font-weight:600;margin:20px 4px 8px;text-transform:uppercase;letter-spacing:.04em}
+.card{background:var(--card);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.big{font-size:40px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.mut{color:var(--mut)}.sm{font-size:13px}.g{color:var(--green)}.y{color:var(--yellow)}.b{color:var(--blue)}.r{color:var(--red)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .l{min-width:0;flex:1}.row .v{font-weight:600;white-space:nowrap;text-align:right}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
+.bar{display:flex;height:10px;border-radius:6px;overflow:hidden;margin:14px 0 4px;background:var(--card2)}
+.bar i{display:block;height:100%}
+.alert{border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+.alert.warn{background:rgba(230,180,34,.15);border:1px solid rgba(230,180,34,.4)}
+.alert.bad{background:rgba(224,82,82,.14);border:1px solid rgba(224,82,82,.45)}
+.alert.ok{background:rgba(47,191,113,.12);border:1px solid rgba(47,191,113,.4)}
+button,.btn{font:inherit;border:0;border-radius:10px;padding:9px 14px;background:var(--card2);color:var(--fg);cursor:pointer}
+.btn.pri{background:var(--acc);color:#fff}.btn.dan{background:rgba(224,82,82,.18);color:var(--red)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;background:none;border-radius:0;padding:10px 0 12px;font-size:12px;color:var(--mut)}
+nav button b{display:block;font-size:20px;line-height:1.2}
+nav button.on{color:var(--acc)}
+#fab{position:fixed;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;background:var(--acc);color:#fff;font-size:32px;line-height:1;padding:0;box-shadow:0 6px 20px rgba(0,0,0,.35);z-index:6}
+.sheet{position:fixed;inset:0;z-index:10}.hidden{display:none}
+.sheet-bg{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+.sheet-body{position:absolute;left:0;right:0;bottom:0;max-height:92vh;overflow:auto;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--fg)}
+input[type=checkbox]{width:auto}
+.seg{display:flex;background:var(--card2);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;padding:8px 4px;background:none;font-size:14px}
+.seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:6px;background:var(--card2);color:var(--mut);margin-left:6px;vertical-align:middle}
+.paid{opacity:.5}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (min-width:760px){.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}}
+code{font-size:12px;word-break:break-all;background:var(--card2);padding:2px 5px;border-radius:5px}
+#sync{font-size:12px;text-align:center;color:var(--mut);margin-top:-4px}
+</style>
+</head>
+<body>
+<main id="view"></main>
+<button id="fab" data-a="addTx">+</button>
+<nav id="tabs">
+  <button data-tab="home"><b>◎</b>Обзор</button>
+  <button data-tab="ops"><b>≡</b>Операции</button>
+  <button data-tab="plan"><b>▤</b>Конверты</button>
+  <button data-tab="set"><b>⚙</b>Настройки</button>
+</nav>
+<div id="sheet" class="sheet hidden"><div class="sheet-bg" data-a="close"></div><div class="sheet-body" id="sheetBody"></div></div>
+<script src="calc.js"></script>
+<script>
+'use strict';
+const C = BudgetCalc;
+const K = { state: 'budget.state.v1', token: 'budget.gh.token', gist: 'budget.gh.gist', tab: 'budget.tab' };
+const $ = s => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const today = () => C.iso(new Date());
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Math.round(n).toLocaleString('ru-RU') + ' zł';
+const fmtD = s => C.parse(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+const fmtM = s => C.parse(s).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+const numIn = v => { const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
+const TYPES = {
+  free: 'Свободные (можно тратить)',
+  target: 'Целевые (на платежи — аренда и т.п.)',
+  savings: 'Копилка (мои сбережения)',
+  locked: 'Неприкосновенные (ВНЖ)'
+};
+const TYPE_SHORT = { free: 'свободно', target: 'на платежи', savings: 'копилка', locked: 'не трогать' };
+const TYPE_COLOR = { free: 'var(--green)', target: 'var(--yellow)', savings: 'var(--blue)', locked: 'var(--red)' };
+
+// ---------- Начальные данные (по сообщению мамы) ----------
+function defaults() {
+  const d = '2026-12-07', u = 1;
+  const rent = [['2026-12-10', 'Декабрь'], ['2027-01-10', 'Январь'], ['2027-02-10', 'Февраль'], ['2027-03-10', 'Март'], ['2027-04-10', 'Апрель']];
+  return {
+    version: 1,
+    settings: { salary: 0, salaryDay: 10, usd: 4950, usdRate: 4.04, vnzhTotal: 46850, u },
+    envs: [
+      { id: 'own', name: 'Мои деньги (зарплата)', type: 'free', note: 'Зарплата и всё моё', u },
+      { id: 'clothes', name: 'На себя / одежда (от папы)', type: 'free', note: '1000 zł, выделили на меня', u },
+      { id: 'rent', name: 'Аренда и платежи (от папы)', type: 'target', note: 'Только на комнату и Виталине', u },
+      { id: 'piggy', name: 'Копилка', type: 'savings', note: '', u },
+      { id: 'vnzh', name: 'Резерв на ВНЖ', type: 'locked', note: '27 000 zł + 4950 $ на долларовом счёте', u }
+    ],
+    txs: [
+      { id: 'init-vnzh', date: d, type: 'in', amount: 27000, env: 'vnzh', note: 'Папа: резерв на ВНЖ (из 35 000)', u },
+      { id: 'init-p8', date: d, type: 'in', amount: 8000, env: 'rent', note: 'Папа: 35 000 − 27 000', u },
+      { id: 'init-p3', date: d, type: 'in', amount: 3000, env: 'rent', note: 'Папа: перевёл ранее', u },
+      { id: 'init-left', date: d, type: 'in', amount: 1900, env: 'rent', note: 'Остаток на счёте', u },
+      { id: 'init-clothes', date: d, type: 'move', amount: 1000, env: 'rent', to: 'clothes', note: 'Тебе на одежду', u }
+    ],
+    obligations: [
+      ...rent.map(([due, m]) => ({ id: 'rent-' + due.slice(0, 7), name: 'Комната — ' + m, env: 'rent', amount: 2100, due, u })),
+      { id: 'vitalina-2026-12', name: 'Виталине — последний платёж', env: 'rent', amount: 1200, due: '2026-12-15', u }
+    ]
+  };
+}
+
+function load() { try { return JSON.parse(localStorage.getItem(K.state)); } catch (e) { return null; } }
+let state = load() || defaults();
+let tab = localStorage.getItem(K.tab) || 'home';
+let token = localStorage.getItem(K.token) || '';
+let gistId = localStorage.getItem(K.gist) || '';
+let syncMsg = '';
+
+function envs() { return C.live(state.envs); }
+function env(id) { return state.envs.find(e => e.id === id); }
+function envN(id) { const e = env(id); return e ? e.name : '?'; }
+
+function save(skipSync) {
+  state.summary = C.compute(state, today());
+  localStorage.setItem(K.state, JSON.stringify(state));
+  render();
+  if (!skipSync) scheduleSync();
+}
+function upsert(k, item) {
+  item.u = Date.now();
+  const a = state[k], i = a.findIndex(x => x.id === item.id);
+  if (i >= 0) a[i] = item; else a.push(item);
+}
+function remove(k, id) { const it = state[k].find(x => x.id === id); if (it) { it.del = true; it.u = Date.now(); } }
+function setSettings(p) { state.settings = { ...state.settings, ...p, u: Date.now() }; }
+
+// ---------- Синхронизация через GitHub Gist ----------
+function merge(a, b) {
+  const out = { version: 1 };
+  out.settings = ((b.settings || {}).u || 0) > ((a.settings || {}).u || 0) ? b.settings : a.settings;
+  for (const k of ['envs', 'txs', 'obligations']) {
+    const m = new Map();
+    for (const it of [...(a[k] || []), ...(b[k] || [])]) {
+      const p = m.get(it.id);
+      if (!p || (it.u || 0) > (p.u || 0)) m.set(it.id, it);
+    }
+    out[k] = [...m.values()].sort((x, y) => x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+  }
+  return out;
+}
+const canon = s => JSON.stringify({ settings: s.settings, envs: s.envs, txs: s.txs, obligations: s.obligations });
+
+async function gh(path, opts = {}) {
+  const r = await fetch('https://api.github.com' + path, {
+    ...opts, cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opts.body ? { 'Content-Type': 'application/json' } : {}) }
+  });
+  if (!r.ok) throw new Error('GitHub ' + r.status + ': ' + (await r.text()).slice(0, 150));
+  return r.json();
+}
+async function pull() {
+  const g = await gh('/gists/' + gistId);
+  const f = g.files && g.files['budget.json'];
+  if (!f) return null;
+  const txt = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+  return JSON.parse(txt);
+}
+async function push(doc) {
+  await gh('/gists/' + gistId, { method: 'PATCH', body: JSON.stringify({ files: { 'budget.json': { content: JSON.stringify(doc) } } }) });
+}
+let syncing = false, syncAgain = false, syncTimer = null;
+function scheduleSync() { if (!token || !gistId) return; clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1200); }
+async function sync() {
+  if (!token || !gistId) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; setSync('⟳ синхронизация…');
+  try {
+    const remote = await pull();
+    const merged = remote ? merge(state, remote) : merge(state, {});
+    const changedRemote = !remote || canon(merge(remote, {})) !== canon(merged);
+    state = merged;
+    state.summary = C.compute(state, today());
+    localStorage.setItem(K.state, JSON.stringify(state));
+    if (changedRemote) await push(state);
+    setSync('✓ синхронизировано ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
+    render();
+  } catch (e) {
+    setSync('⚠ ошибка синхронизации: ' + e.message);
+  } finally {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; scheduleSync(); }
+  }
+}
+function setSync(m) { syncMsg = m; const el = $('#sync'); if (el) el.textContent = m; }
+
+async function connect() {
+  token = $('#f-token').value.trim();
+  let id = $('#f-gist').value.trim().replace(/^.*\//, '');
+  if (!token) return alert('Вставь токен GitHub');
+  localStorage.setItem(K.token, token);
+  try {
+    setSync('Подключение…');
+    if (!id) {
+      const list = await gh('/gists?per_page=100');
+      const found = list.find(g => g.description === 'budget-tracker' && g.files && g.files['budget.json']);
+      if (found) id = found.id;
+      else {
+        state.summary = C.compute(state, today());
+        const g = await gh('/gists', { method: 'POST', body: JSON.stringify({ description: 'budget-tracker', public: false, files: { 'budget.json': { content: JSON.stringify(state) } } }) });
+        id = g.id;
+      }
+    }
+    gistId = id; localStorage.setItem(K.gist, id);
+    await sync();
+    render();
+  } catch (e) { setSync('⚠ ' + e.message); alert('Не получилось: ' + e.message); }
+}
+
+// ---------- Рендер ----------
+function render() {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  const v = $('#view');
+  v.innerHTML = ({ home: viewHome, ops: viewOps, plan: viewPlan, set: viewSet }[tab] || viewHome)();
+}
+
+function viewHome() {
+  const S = C.compute(state, today());
+  const tot = Math.max(1, S.green + S.yellow + S.savings + S.red);
+  const alerts = [];
+  if (!S.salary) alerts.push(['warn', 'Укажи зарплату в <b>Настройках</b> — без неё нельзя посчитать, сколько можно потратить «с докидкой».']);
+  if (S.nearShort > 0) alerts.push(['bad', `Не хватает <b>${fmt(S.nearShort)}</b> на платежи до зарплаты (${fmtD(S.nextSalary)})! Срочно докинь из своих.`]);
+  if (S.over > 0) alerts.push(['bad', `Перерасход <b>${fmt(S.over)}</b>: свободные деньги кончились, ты уже тратишь отложенное на аренду. Верни с зарплаты.`]);
+  if (S.short > 0) alerts.push(['warn', `В конверте на платежи не хватает <b>${fmt(S.short)}</b> — нужно докинуть с зарплаты. <button class="btn sm" data-a="repay">Вернуть</button>`]);
+  if (!S.vnzhOk) alerts.push(['bad', `Для ВНЖ не хватает <b>${fmt(S.vnzhNeed - S.vnzhHave)}</b> (есть ${fmt(S.vnzhHave)} из ${fmt(S.vnzhNeed)}).`]);
+  const cov = S.coverage.map(c => {
+    if (c.needed <= 0) return '';
+    const txt = c.surplus >= 0
+      ? `хватает на все платежи${c.coveredName ? ' (до «' + esc(c.coveredName) + '»)' : ''}, запас ${fmt(c.surplus)}`
+      : `хватает до «${esc(c.coveredName || '—')}», дальше не хватает ${fmt(-c.surplus)}`;
+    return `<div class="row"><div class="l">${esc(c.name)}<div class="sm mut">${txt}</div></div></div>`;
+  }).join('');
+  return `
+  <h1>Бюджет</h1>
+  <div id="sync">${esc(syncMsg)}</div>
+  ${alerts.map(a => `<div class="alert ${a[0]}">${a[1]}</div>`).join('')}
+  <div class="cols"><div>
+  <div class="card">
+    <div class="mut sm">Можно тратить спокойно</div>
+    <div class="big g">${fmt(S.green)}</div>
+    <div class="mut sm">≈ ${fmt(S.perDay)} в день · до зарплаты ${S.daysLeft} дн. (${fmtD(S.nextSalary)})</div>
+    <div class="bar">
+      <i style="width:${S.green / tot * 100}%;background:var(--green)"></i>
+      <i style="width:${S.yellow / tot * 100}%;background:var(--yellow)"></i>
+      <i style="width:${S.savings / tot * 100}%;background:var(--blue)"></i>
+      <i style="width:${S.red / tot * 100}%;background:var(--red)"></i>
+    </div>
+    <div class="row"><div class="l"><span class="dot" style="background:var(--yellow)"></span>Можно, но вернуть с зарплаты
+      <div class="sm mut">берёшь из денег на аренду следующих месяцев${S.debt > 0 ? ' · уже должен вернуть ' + fmt(S.debt) : ''}</div></div><div class="v y">${fmt(S.yellow)}</div></div>
+    <div class="row"><div class="l"><span class="dot" style="background:var(--blue)"></span>Копилка<div class="sm mut">в крайнем случае</div></div><div class="v b">${fmt(S.savings)}</div></div>
+    <div class="row"><div class="l"><span class="dot" style="background:var(--red)"></span>Нельзя трогать
+      <div class="sm mut">ВНЖ ${fmt(S.locked)}${S.nearReserved ? ' + платежи до зарплаты ' + fmt(S.nearReserved) : ''}</div></div><div class="v r">${fmt(S.red)}</div></div>
+    <div class="row"><div class="l"><b>Всего на польском счёте</b></div><div class="v">${fmt(S.total)}</div></div>
+    <div class="btns"><button class="btn pri" data-a="addTx" data-type="out">− Трата</button><button class="btn" data-a="salary">+ Зарплата</button><button class="btn" data-a="reconcile">Сверить с банком</button></div>
+  </div>
+  </div><div>
+  <h2>Ближайшие платежи</h2>
+  <div class="card">${S.upcoming.length ? S.upcoming.map(o => `
+    <div class="row"><div class="l">${esc(o.name)}<div class="sm mut">${fmtD(o.due)} · из «${esc(o.envName)}»</div></div>
+    <div class="v">${fmt(o.amount)} <button class="btn sm" data-a="pay" data-id="${o.id}">Оплатил</button></div></div>`).join('') : '<div class="mut">Нет запланированных платежей</div>'}
+  </div>
+  ${cov ? `<h2>Хватит ли на платежи</h2><div class="card">${cov}</div>` : ''}
+  <h2>ВНЖ</h2>
+  <div class="card">
+    <div class="row"><div class="l">Польский счёт (резерв)</div><div class="v">${fmt(S.locked)}</div></div>
+    <div class="row"><div class="l">Долларовый счёт<div class="sm mut">${S.usd.toLocaleString('ru-RU')} $ × ${state.settings.usdRate}</div></div><div class="v">${fmt(S.usdPln)}</div></div>
+    <div class="row"><div class="l"><b>Итого / нужно</b></div><div class="v ${S.vnzhOk ? 'g' : 'r'}">${fmt(S.vnzhHave)} / ${fmt(S.vnzhNeed)} ${S.vnzhOk ? '✓' : '✗'}</div></div>
+  </div>
+  </div></div>`;
+}
+
+function viewOps() {
+  const txs = C.live(state.txs).slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (b.u || 0) - (a.u || 0));
+  const groups = {};
+  txs.forEach(t => (groups[t.date.slice(0, 7)] ||= []).push(t));
+  const freeIds = new Set(envs().filter(e => e.type === 'free').map(e => e.id));
+  return `<h1>Операции</h1><div id="sync">${esc(syncMsg)}</div>` + (Object.keys(groups).map(m => {
+    const list = groups[m];
+    const spent = list.filter(t => t.type === 'out' && freeIds.has(t.env) && !t.obl).reduce((s, t) => s + +t.amount, 0);
+    return `<h2>${fmtM(m + '-01')} <span class="tag">личные траты ${fmt(spent)}</span></h2><div class="card">` + list.map(t => {
+      const sign = t.type === 'in' ? '+' : t.type === 'out' ? '−' : '⇄';
+      const cls = t.type === 'in' ? 'g' : t.type === 'out' ? '' : 'mut';
+      const where = t.type === 'move' ? `${esc(envN(t.env))} → ${esc(envN(t.to))}` : esc(envN(t.env));
+      return `<div class="row" data-a="editTx" data-id="${t.id}"><div class="l">${esc(t.note || (t.type === 'in' ? 'Доход' : t.type === 'out' ? 'Трата' : 'Перевод'))}
+        <div class="sm mut">${fmtD(t.date)} · ${where}</div></div><div class="v ${cls}">${sign} ${fmt(t.amount)}</div></div>`;
+    }).join('') + '</div>';
+  }).join('') || '<div class="card mut">Пока нет операций</div>');
+}
+
+function viewPlan() {
+  const S = C.compute(state, today());
+  const obs = C.live(state.obligations).slice().sort((a, b) => a.due < b.due ? -1 : 1);
+  const unpaid = new Set(C.unpaid(state).map(o => o.id));
+  return `<h1>Конверты и платежи</h1>
+  <div class="card sm mut">Все конверты лежат на одном польском счёте — это просто «мысленное» деление денег:
+  <span class="g">свободные</span> можно тратить, <span class="y">целевые</span> — только на платежи,
+  <span class="b">копилка</span> — твои сбережения, <span class="r">неприкосновенные</span> — резерв на ВНЖ.</div>
+  <h2>Конверты</h2><div class="card">` + envs().map(e => `
+    <div class="row" data-a="editEnv" data-id="${e.id}"><div class="l"><span class="dot" style="background:${TYPE_COLOR[e.type]}"></span>${esc(e.name)}<span class="tag">${TYPE_SHORT[e.type]}</span>
+    ${e.note ? `<div class="sm mut">${esc(e.note)}</div>` : ''}</div><div class="v">${fmt(S.balances[e.id] || 0)}</div></div>`).join('') +
+    `<div class="btns"><button class="btn" data-a="editEnv">+ Конверт</button><button class="btn" data-a="addTx" data-type="move">⇄ Перевести между конвертами</button></div></div>
+  <h2>Запланированные платежи</h2><div class="card">` + (obs.map(o => `
+    <div class="row ${unpaid.has(o.id) ? '' : 'paid'}" data-a="editObl" data-id="${o.id}"><div class="l">${esc(o.name)}
+    <div class="sm mut">${fmtD(o.due)} · из «${esc(envN(o.env))}»${unpaid.has(o.id) ? '' : ' · оплачено ✓'}</div></div><div class="v">${fmt(o.amount)}</div></div>`).join('') || '<div class="mut">Нет платежей</div>') +
+    `<div class="btns"><button class="btn" data-a="editObl">+ Платёж</button></div></div>`;
+}
+
+function viewSet() {
+  const s = state.settings;
+  return `<h1>Настройки</h1>
+  <div class="card">
+    <div class="grid2">
+      <div><label>Зарплата в месяц (на руки), zł</label><input id="s-salary" inputmode="decimal" value="${s.salary || ''}" placeholder="например 4500"></div>
+      <div><label>День зарплаты</label><input id="s-day" inputmode="numeric" value="${s.salaryDay}"></div>
+      <div><label>Долларовый счёт, $</label><input id="s-usd" inputmode="decimal" value="${s.usd}"></div>
+      <div><label>Курс $ → zł</label><input id="s-rate" inputmode="decimal" value="${s.usdRate}"></div>
+    </div>
+    <label>Сколько всего нужно для ВНЖ, zł (злотые + доллары)</label><input id="s-vnzh" inputmode="decimal" value="${s.vnzhTotal}">
+    <div class="sm mut" style="margin-top:6px">Мама: 1010×15 + 2100×15 + 200 = 46 850 zł</div>
+    <div class="btns"><button class="btn pri" data-a="saveSettings">Сохранить</button></div>
+  </div>
+  <h2>Синхронизация iPhone ⇄ компьютер</h2>
+  <div class="card">
+    <div class="sm mut">Данные хранятся в твоём приватном (secret) Gist на GitHub. На каждом устройстве вставь один и тот же токен —
+    приложение само найдёт или создаст Gist. Токен хранится только на этом устройстве.</div>
+    <label>GitHub токен (с правом gist)</label><input id="f-token" type="password" autocomplete="off" value="${esc(token)}" placeholder="ghp_… или github_pat_…">
+    <label>ID Gist (необязательно — найдётся сам)</label><input id="f-gist" value="${esc(gistId)}" placeholder="оставь пустым">
+    <div class="btns"><button class="btn pri" data-a="connect">Подключить</button>${gistId ? '<button class="btn" data-a="syncNow">Синхронизировать сейчас</button><button class="btn dan" data-a="disconnect">Отключить</button>' : ''}</div>
+    <div id="sync" style="text-align:left;margin-top:10px">${esc(syncMsg)}</div>
+    ${gistId ? `<div class="sm" style="margin-top:10px">Для виджета Scriptable:<br>gistId: <code>${esc(gistId)}</code><br>appUrl: <code>${esc(location.href.replace(/[#?].*$/, '').replace(/index\.html$/, ''))}</code></div>` : ''}
+  </div>
+  <h2>Данные</h2>
+  <div class="card"><div class="btns" style="margin-top:0">
+    <button class="btn" data-a="export">Скачать резервную копию</button>
+    <label class="btn" style="margin:0;color:var(--fg);font-size:16px">Загрузить копию<input type="file" id="f-import" accept=".json" hidden></label>
+    <button class="btn dan" data-a="reset">Сбросить к начальным</button>
+  </div></div>`;
+}
+
+// ---------- Формы (нижний лист) ----------
+function openSheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').classList.remove('hidden'); const f = $('#sheetBody input:not([type=hidden])'); if (f && !('ontouchstart' in window)) f.focus(); }
+function closeSheet() { $('#sheet').classList.add('hidden'); }
+const envOpts = (sel, filter) => envs().filter(filter || (() => true)).map(e => `<option value="${e.id}" ${e.id === sel ? 'selected' : ''}>${esc(e.name)} (${fmt(C.balances(state)[e.id] || 0)})</option>`).join('');
+
+let txDraft = null;
+function txSheet(t) {
+  txDraft = t;
+  const isNew = !state.txs.some(x => x.id === t.id);
+  const e = env(t.env);
+  const warn = t.type === 'out' && e && (e.type === 'locked' ? '⛔ Это резерв на ВНЖ — его нельзя тратить!' : e.type === 'target' ? '⚠ Это деньги на аренду/платежи. Потом придётся вернуть с зарплаты.' : e.type === 'savings' ? 'Тратишь из копилки.' : '');
+  openSheet(`
+    <div class="seg">${[['out', 'Трата'], ['in', 'Доход'], ['move', 'Перевод']].map(([k, n]) => `<button data-a="txType" data-type="${k}" class="${t.type === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <label>Сумма, zł</label><input id="t-amount" inputmode="decimal" value="${t.amount || ''}" placeholder="0">
+    <label>${t.type === 'move' ? 'Откуда' : t.type === 'in' ? 'В конверт' : 'Из конверта'}</label><select id="t-env" data-a2="txEnv">${envOpts(t.env)}</select>
+    ${t.type === 'move' ? `<label>Куда</label><select id="t-to">${envOpts(t.to)}</select>` : ''}
+    ${warn ? `<div class="alert ${e.type === 'locked' ? 'bad' : 'warn'}" style="margin-top:10px">${warn}</div>` : ''}
+    <label>Описание</label><input id="t-note" value="${esc(t.note || '')}" placeholder="${t.type === 'out' ? 'еда, транспорт…' : ''}">
+    <label>Дата</label><input id="t-date" type="date" value="${t.date}">
+    <div class="btns"><button class="btn pri" data-a="saveTx">${isNew ? 'Добавить' : 'Сохранить'}</button><button class="btn" data-a="close">Отмена</button>
+    ${isNew ? '' : '<button class="btn dan" data-a="delTx">Удалить</button>'}</div>`);
+}
+function readTxForm() {
+  const t = { ...txDraft, amount: numIn($('#t-amount').value), env: $('#t-env').value, note: $('#t-note').value.trim(), date: $('#t-date').value || today() };
+  if ($('#t-to')) t.to = $('#t-to').value; else delete t.to;
+  return t;
+}
+
+function envSheet(e) {
+  const isNew = !e;
+  e = e || { id: uid(), name: '', type: 'free', note: '' };
+  openSheet(`<h1>${isNew ? 'Новый конверт' : 'Конверт'}</h1>
+    <input type="hidden" id="e-id" value="${e.id}">
+    <label>Название</label><input id="e-name" value="${esc(e.name)}">
+    <label>Тип</label><select id="e-type">${Object.entries(TYPES).map(([k, n]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    <label>Заметка</label><input id="e-note" value="${esc(e.note || '')}">
+    <div class="btns"><button class="btn pri" data-a="saveEnv">Сохранить</button><button class="btn" data-a="close">Отмена</button>
+    ${isNew ? '' : '<button class="btn dan" data-a="delEnv">Удалить</button>'}</div>`);
+}
+
+function oblSheet(o) {
+  const isNew = !o;
+  o = o || { id: uid(), name: '', env: 'rent', amount: '', due: today() };
+  openSheet(`<h1>${isNew ? 'Новый платёж' : 'Платёж'}</h1>
+    <input type="hidden" id="o-id" value="${o.id}">
+    <label>Название</label><input id="o-name" value="${esc(o.name)}" placeholder="Комната — май">
+    <label>Сумма, zł</label><input id="o-amount" inputmode="decimal" value="${o.amount}">
+    <label>Из какого конверта платить</label><select id="o-env">${envOpts(o.env)}</select>
+    <label>Дата</label><input id="o-due" type="date" value="${o.due}">
+    ${isNew ? '<label>Повторять ежемесячно, сколько месяцев</label><input id="o-rep" inputmode="numeric" value="1">' : ''}
+    <div class="btns"><button class="btn pri" data-a="saveObl">Сохранить</button><button class="btn" data-a="close">Отмена</button>
+    ${isNew ? '' : `<button class="btn" data-a="${o.paidTx && state.txs.some(t => t.id === o.paidTx && !t.del) ? 'unpay' : 'pay'}" data-id="${o.id}">${o.paidTx && state.txs.some(t => t.id === o.paidTx && !t.del) ? 'Отменить оплату' : 'Оплачено'}</button><button class="btn dan" data-a="delObl">Удалить</button>`}</div>`);
+}
+
+function reconcileSheet() {
+  const S = C.compute(state, today());
+  openSheet(`<h1>Сверка с банком</h1>
+    <div class="sm mut">По записям на польском счёте должно быть <b>${fmt(S.total)}</b>. Введи, сколько реально показывает банк —
+    разница запишется в выбранный конверт (обычно «Мои деньги»).</div>
+    <label>Реальный баланс польского счёта, zł</label><input id="r-real" inputmode="decimal">
+    <label>Разницу отнести в</label><select id="r-env">${envOpts('own', e => e.type !== 'locked')}</select>
+    <div class="btns"><button class="btn pri" data-a="saveReconcile">Сверить</button><button class="btn" data-a="close">Отмена</button></div>`);
+}
+
+function addMonth(iso, k) {
+  const d = C.parse(iso), day = d.getDate();
+  const n = new Date(d.getFullYear(), d.getMonth() + k, 1);
+  n.setDate(Math.min(day, new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate()));
+  return C.iso(n);
+}
+
+// ---------- Действия ----------
+const actions = {
+  close: closeSheet,
+  addTx(el) { txSheet({ id: uid(), type: el.dataset.type || 'out', amount: '', env: 'own', to: 'piggy', note: '', date: today() }); },
+  salary() { txSheet({ id: uid(), type: 'in', amount: state.settings.salary || '', env: 'own', note: 'Зарплата', date: today() }); },
+  txType(el) { const t = readTxForm(); t.type = el.dataset.type; if (t.type === 'move' && !t.to) t.to = 'piggy'; txSheet(t); },
+  saveTx() {
+    const t = readTxForm();
+    if (!(t.amount > 0)) return alert('Введи сумму');
+    if (t.type === 'move' && t.to === t.env) return alert('Выбери разные конверты');
+    const e = env(t.env);
+    if (t.type === 'out' && e.type === 'locked' && !confirm('Это деньги на ВНЖ. Точно тратишь?')) return;
+    upsert('txs', t); closeSheet(); save();
+  },
+  editTx(el) { const t = state.txs.find(x => x.id === el.dataset.id); if (t) txSheet({ ...t }); },
+  delTx() { if (!confirm('Удалить операцию?')) return; remove('txs', txDraft.id); closeSheet(); save(); },
+  editEnv(el) { envSheet(el.dataset.id ? { ...env(el.dataset.id) } : null); },
+  saveEnv() {
+    const id = $('#e-id').value, old = env(id) || {};
+    const name = $('#e-name').value.trim(); if (!name) return alert('Введи название');
+    upsert('envs', { ...old, id, name, type: $('#e-type').value, note: $('#e-note').value.trim() }); closeSheet(); save();
+  },
+  delEnv() {
+    const id = $('#e-id').value, b = C.balances(state)[id] || 0;
+    if (Math.abs(b) > 0.009) return alert('Сначала переведи деньги из конверта (сейчас ' + fmt(b) + ').');
+    if (!confirm('Удалить конверт?')) return; remove('envs', id); closeSheet(); save();
+  },
+  editObl(el) { oblSheet(el.dataset.id ? { ...state.obligations.find(o => o.id === el.dataset.id) } : null); },
+  saveObl() {
+    const id = $('#o-id').value, old = state.obligations.find(o => o.id === id);
+    const base = { name: $('#o-name').value.trim(), amount: numIn($('#o-amount').value), env: $('#o-env').value, due: $('#o-due').value || today() };
+    if (!base.name || !(base.amount > 0)) return alert('Заполни название и сумму');
+    if (old) upsert('obligations', { ...old, ...base });
+    else {
+      const rep = Math.max(1, Math.min(36, parseInt($('#o-rep').value) || 1));
+      for (let i = 0; i < rep; i++) upsert('obligations', { ...base, id: i ? uid() : id, due: addMonth(base.due, i), name: rep > 1 ? base.name + ' (' + fmtM(addMonth(base.due, i)) + ')' : base.name });
+    }
+    closeSheet(); save();
+  },
+  delObl() { if (!confirm('Удалить платёж?')) return; remove('obligations', $('#o-id').value); closeSheet(); save(); },
+  pay(el) {
+    const o = state.obligations.find(x => x.id === el.dataset.id); if (!o) return;
+    const t = { id: uid(), type: 'out', amount: o.amount, env: o.env, note: o.name, date: today(), obl: o.id };
+    upsert('txs', t); upsert('obligations', { ...o, paidTx: t.id }); closeSheet(); save();
+  },
+  unpay(el) {
+    const o = state.obligations.find(x => x.id === el.dataset.id); if (!o) return;
+    if (o.paidTx) remove('txs', o.paidTx);
+    upsert('obligations', { ...o, paidTx: null }); closeSheet(); save();
+  },
+  repay() {
+    const S = C.compute(state, today()), envId = Object.keys(S.shortByEnv)[0] || 'rent';
+    txSheet({ id: uid(), type: 'move', env: 'own', to: envId, amount: Math.round(S.short), note: 'Возврат в фонд аренды', date: today() });
+  },
+  reconcile: reconcileSheet,
+  saveReconcile() {
+    const real = numIn($('#r-real').value); if (!isFinite(real)) return alert('Введи сумму');
+    const S = C.compute(state, today()), diff = Math.round((real - S.total) * 100) / 100;
+    if (Math.abs(diff) < 0.01) { alert('Всё сходится ✓'); return closeSheet(); }
+    upsert('txs', { id: uid(), type: diff > 0 ? 'in' : 'out', amount: Math.abs(diff), env: $('#r-env').value, note: 'Сверка с банком', date: today() });
+    closeSheet(); save();
+  },
+  saveSettings() {
+    const p = { salary: numIn($('#s-salary').value) || 0, salaryDay: Math.max(1, Math.min(31, parseInt($('#s-day').value) || 10)), usd: numIn($('#s-usd').value) || 0, usdRate: numIn($('#s-rate').value) || 0, vnzhTotal: numIn($('#s-vnzh').value) || 0 };
+    setSettings(p); save(); alert('Сохранено');
+  },
+  connect,
+  syncNow: sync,
+  disconnect() { if (!confirm('Отключить синхронизацию на этом устройстве?')) return; token = ''; gistId = ''; localStorage.removeItem(K.token); localStorage.removeItem(K.gist); syncMsg = ''; render(); },
+  export() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' }));
+    a.download = 'budget-' + today() + '.json'; a.click();
+  },
+  reset() { if (!confirm('Стереть всё и вернуть начальные данные? (в Gist тоже)')) return; const d = defaults(); const t = Date.now(); for (const k of ['envs', 'txs', 'obligations']) { state[k].forEach(x => { x.del = true; x.u = t; }); d[k].forEach(x => x.u = t + 1); state[k] = merge({ [k]: state[k] }, { [k]: d[k] })[k]; } state.settings = { ...d.settings, u: t }; save(); }
+};
+
+document.addEventListener('click', e => {
+  const tb = e.target.closest('[data-tab]');
+  if (tb) { tab = tb.dataset.tab; localStorage.setItem(K.tab, tab); render(); window.scrollTo(0, 0); return; }
+  const el = e.target.closest('[data-a]');
+  if (el && actions[el.dataset.a]) { e.preventDefault(); actions[el.dataset.a](el); }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 't-env' && txDraft) txSheet(readTxForm());
+  if (e.target.id === 'f-import' && e.target.files[0]) {
+    e.target.files[0].text().then(txt => { const d = JSON.parse(txt); if (!d.envs || !d.txs) throw new Error('не тот файл'); state = merge(state, d); save(); alert('Загружено'); }).catch(err => alert('Ошибка: ' + err.message));
+  }
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { render(); sync(); } });
+
+save(true);
+sync();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
