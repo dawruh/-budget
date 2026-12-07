@@ -57,6 +57,10 @@ input[type=checkbox]{width:auto}
 .paid{opacity:.5}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (min-width:760px){.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{padding:6px 10px;font-size:13px;border-radius:16px}.chips button.on{background:var(--acc);color:#fff}
+.sbar{height:8px;border-radius:4px;background:var(--acc);margin-top:4px}
+.vbars{display:flex;align-items:flex-end;gap:6px;height:130px;margin-top:10px}.vbars>div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:10px;color:var(--mut)}
+.vbars i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--acc);min-height:2px}
 code{font-size:12px;word-break:break-all;background:var(--card2);padding:2px 5px;border-radius:5px}
 #sync{font-size:12px;text-align:center;color:var(--mut);margin-top:-4px}
 </style>
@@ -67,6 +71,7 @@ code{font-size:12px;word-break:break-all;background:var(--card2);padding:2px 5px
 <nav id="tabs">
   <button data-tab="home"><b>◎</b>Обзор</button>
   <button data-tab="ops"><b>≡</b>Операции</button>
+  <button data-tab="stats"><b>▥</b>Статистика</button>
   <button data-tab="plan"><b>▤</b>Конверты</button>
   <button data-tab="set"><b>⚙</b>Настройки</button>
 </nav>
@@ -90,39 +95,41 @@ const TYPES = {
   savings: 'Копилка (мои сбережения)',
   locked: 'Неприкосновенные (ВНЖ)'
 };
+const CATS = ['Еда', 'Кафе', 'Транспорт', 'Покупки', 'Одежда', 'Развлечения', 'Связь и подписки', 'Здоровье', 'Подарки', 'Аренда и платежи', 'Другое'];
+let statPeriod = 'month';
 const TYPE_SHORT = { free: 'свободно', target: 'на платежи', savings: 'копилка', locked: 'не трогать' };
 const TYPE_COLOR = { free: 'var(--green)', target: 'var(--yellow)', savings: 'var(--blue)', locked: 'var(--red)' };
 
-// ---------- Начальные данные (по сообщению мамы) ----------
+// ---------- Начальные данные: только пустые конверты, все суммы вносишь сам ----------
+function defaultEnvs(u) {
+  return [
+    { id: 'own', name: 'Мои деньги (зарплата)', type: 'free', note: 'Остаток счёта после всех остальных конвертов', u },
+    { id: 'clothes', name: 'На себя (от папы)', type: 'free', note: 'Сколько выделили лично на тебя', u },
+    { id: 'rent', name: 'Аренда и платежи (от папы)', type: 'target', note: 'Только на комнату и обязательные платежи', u },
+    { id: 'piggy', name: 'Копилка', type: 'savings', note: '', u },
+    { id: 'vnzh', name: 'Резерв на ВНЖ', type: 'locked', note: 'Не трогать', u }
+  ];
+}
 function defaults() {
-  const d = '2026-12-07', u = 1;
-  const rent = [['2026-12-10', 'Декабрь'], ['2027-01-10', 'Январь'], ['2027-02-10', 'Февраль'], ['2027-03-10', 'Март'], ['2027-04-10', 'Апрель']];
   return {
-    version: 1,
-    settings: { salary: 0, salaryDay: 10, usd: 4950, usdRate: 4.04, vnzhTotal: 46850, u },
-    envs: [
-      { id: 'own', name: 'Мои деньги (зарплата)', type: 'free', note: 'Зарплата и всё моё', u },
-      { id: 'clothes', name: 'На себя / одежда (от папы)', type: 'free', note: '1000 zł, выделили на меня', u },
-      { id: 'rent', name: 'Аренда и платежи (от папы)', type: 'target', note: 'Только на комнату и Виталине', u },
-      { id: 'piggy', name: 'Копилка', type: 'savings', note: '', u },
-      { id: 'vnzh', name: 'Резерв на ВНЖ', type: 'locked', note: '27 000 zł + 4950 $ на долларовом счёте', u }
-    ],
-    txs: [
-      { id: 'init-vnzh', date: d, type: 'in', amount: 27000, env: 'vnzh', note: 'Папа: резерв на ВНЖ (из 35 000)', u },
-      { id: 'init-p8', date: d, type: 'in', amount: 8000, env: 'rent', note: 'Папа: 35 000 − 27 000', u },
-      { id: 'init-p3', date: d, type: 'in', amount: 3000, env: 'rent', note: 'Папа: перевёл ранее', u },
-      { id: 'init-left', date: d, type: 'in', amount: 1900, env: 'rent', note: 'Остаток на счёте', u },
-      { id: 'init-clothes', date: d, type: 'move', amount: 1000, env: 'rent', to: 'clothes', note: 'Тебе на одежду', u }
-    ],
-    obligations: [
-      ...rent.map(([due, m]) => ({ id: 'rent-' + due.slice(0, 7), name: 'Комната — ' + m, env: 'rent', amount: 2100, due, u })),
-      { id: 'vitalina-2026-12', name: 'Виталине — последний платёж', env: 'rent', amount: 1200, due: '2026-12-15', u }
-    ]
+    version: 2,
+    settings: { salary: 0, salaryDay: 10, usd: 0, usdRate: 4.0, vnzhTotal: 0, u: 1 },
+    envs: defaultEnvs(1), txs: [], obligations: []
   };
+}
+// Убираем старые заранее внесённые данные (из первой версии), если их не редактировали
+const OLD_IDS = /^(init-|rent-20\d\d-\d\d$|vitalina-2026-12$)/;
+function migrate(s) {
+  const t = Date.now();
+  for (const k of ['txs', 'obligations']) (s[k] || []).forEach(x => { if (x.u === 1 && !x.del && OLD_IDS.test(x.id)) { x.del = true; x.u = t; } });
+  if (s.settings && s.settings.u === 1 && s.settings.usd === 4950) s.settings = { ...defaults().settings, u: t };
+  (s.envs || []).forEach(e => { if (e.u === 1 && /27 000|1000 zł/.test(e.note || '')) { Object.assign(e, defaultEnvs(t).find(d => d.id === e.id) || {}, { u: t }); } });
+  return s;
 }
 
 function load() { try { return JSON.parse(localStorage.getItem(K.state)); } catch (e) { return null; } }
-let state = load() || defaults();
+let state = migrate(load() || defaults());
+state.txs ||= []; state.obligations ||= []; state.envs ||= [];
 let tab = localStorage.getItem(K.tab) || 'home';
 let token = localStorage.getItem(K.token) || '';
 let gistId = localStorage.getItem(K.gist) || '';
@@ -188,7 +195,7 @@ async function sync() {
   syncing = true; setSync('⟳ синхронизация…');
   try {
     const remote = await pull();
-    const merged = remote ? merge(state, remote) : merge(state, {});
+    const merged = migrate(remote ? merge(state, remote) : merge(state, {}));
     const changedRemote = !remote || canon(merge(remote, {})) !== canon(merged);
     state = merged;
     state.summary = C.compute(state, today());
@@ -232,13 +239,17 @@ async function connect() {
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   const v = $('#view');
-  v.innerHTML = ({ home: viewHome, ops: viewOps, plan: viewPlan, set: viewSet }[tab] || viewHome)();
+  v.innerHTML = ({ home: viewHome, ops: viewOps, stats: viewStats, plan: viewPlan, set: viewSet }[tab] || viewHome)();
 }
 
 function viewHome() {
   const S = C.compute(state, today());
   const tot = Math.max(1, S.green + S.yellow + S.savings + S.red);
   const alerts = [];
+  const fresh = !C.live(state.txs).length;
+  if (fresh) alerts.push(['ok', `<b>Начни отсюда:</b> впиши, сколько сейчас на польском счёте, и раздели эти деньги по конвертам (сколько на ВНЖ, на аренду, в копилке). Остаток будет твоим. <div class="btns"><button class="btn pri" data-a="editBalance">Ввести баланс</button></div>`]);
+  const noPlan = S.coverage.filter(c => c.needed <= 0 && c.balance > 0);
+  if (noPlan.length) alerts.push(['warn', `В конверте «${esc(noPlan[0].name)}» лежит ${fmt(noPlan[0].balance)}, но нет запланированных платежей — поэтому эти деньги считаются свободными. Добавь платежи (аренда по месяцам) во вкладке <b>Конверты</b>. <div class="btns"><button class="btn sm" data-a="editObl">+ Платёж</button></div>`]);
   if (!S.salary) alerts.push(['warn', 'Укажи зарплату в <b>Настройках</b> — без неё нельзя посчитать, сколько можно потратить «с докидкой».']);
   if (S.nearShort > 0) alerts.push(['bad', `Не хватает <b>${fmt(S.nearShort)}</b> на платежи до зарплаты (${fmtD(S.nextSalary)})! Срочно докинь из своих.`]);
   if (S.over > 0) alerts.push(['bad', `Перерасход <b>${fmt(S.over)}</b>: свободные деньги кончились, ты уже тратишь отложенное на аренду. Верни с зарплаты.`]);
@@ -271,8 +282,8 @@ function viewHome() {
     <div class="row"><div class="l"><span class="dot" style="background:var(--blue)"></span>Копилка<div class="sm mut">в крайнем случае</div></div><div class="v b">${fmt(S.savings)}</div></div>
     <div class="row"><div class="l"><span class="dot" style="background:var(--red)"></span>Нельзя трогать
       <div class="sm mut">ВНЖ ${fmt(S.locked)}${S.nearReserved ? ' + платежи до зарплаты ' + fmt(S.nearReserved) : ''}</div></div><div class="v r">${fmt(S.red)}</div></div>
-    <div class="row"><div class="l"><b>Всего на польском счёте</b></div><div class="v">${fmt(S.total)}</div></div>
-    <div class="btns"><button class="btn pri" data-a="addTx" data-type="out">− Трата</button><button class="btn" data-a="salary">+ Зарплата</button><button class="btn" data-a="reconcile">Сверить с банком</button></div>
+    <div class="row" data-a="editBalance" style="cursor:pointer"><div class="l"><b>Всего на польском счёте</b><div class="sm mut">нажми, чтобы изменить</div></div><div class="v">${fmt(S.total)} ✎</div></div>
+    <div class="btns"><button class="btn pri" data-a="addTx" data-type="out">− Трата</button><button class="btn" data-a="salary">+ Зарплата</button><button class="btn" data-a="editBalance">✎ Баланс</button></div>
   </div>
   </div><div>
   <h2>Ближайшие платежи</h2>
@@ -282,11 +293,11 @@ function viewHome() {
   </div>
   ${cov ? `<h2>Хватит ли на платежи</h2><div class="card">${cov}</div>` : ''}
   <h2>ВНЖ</h2>
-  <div class="card">
+  ${!S.vnzhNeed && !S.usd && !S.locked ? '<div class="card sm mut">Укажи в Настройках долларовый счёт и сколько нужно для ВНЖ — тут появится проверка.</div>' : `<div class="card">
     <div class="row"><div class="l">Польский счёт (резерв)</div><div class="v">${fmt(S.locked)}</div></div>
     <div class="row"><div class="l">Долларовый счёт<div class="sm mut">${S.usd.toLocaleString('ru-RU')} $ × ${state.settings.usdRate}</div></div><div class="v">${fmt(S.usdPln)}</div></div>
     <div class="row"><div class="l"><b>Итого / нужно</b></div><div class="v ${S.vnzhOk ? 'g' : 'r'}">${fmt(S.vnzhHave)} / ${fmt(S.vnzhNeed)} ${S.vnzhOk ? '✓' : '✗'}</div></div>
-  </div>
+  </div>`}
   </div></div>`;
 }
 
@@ -297,15 +308,74 @@ function viewOps() {
   const freeIds = new Set(envs().filter(e => e.type === 'free').map(e => e.id));
   return `<h1>Операции</h1><div id="sync">${esc(syncMsg)}</div>` + (Object.keys(groups).map(m => {
     const list = groups[m];
-    const spent = list.filter(t => t.type === 'out' && freeIds.has(t.env) && !t.obl).reduce((s, t) => s + +t.amount, 0);
+    const spent = list.filter(t => t.type === 'out' && freeIds.has(t.env) && !t.obl && !t.adj).reduce((s, t) => s + +t.amount, 0);
     return `<h2>${fmtM(m + '-01')} <span class="tag">личные траты ${fmt(spent)}</span></h2><div class="card">` + list.map(t => {
       const sign = t.type === 'in' ? '+' : t.type === 'out' ? '−' : '⇄';
       const cls = t.type === 'in' ? 'g' : t.type === 'out' ? '' : 'mut';
       const where = t.type === 'move' ? `${esc(envN(t.env))} → ${esc(envN(t.to))}` : esc(envN(t.env));
       return `<div class="row" data-a="editTx" data-id="${t.id}"><div class="l">${esc(t.note || (t.type === 'in' ? 'Доход' : t.type === 'out' ? 'Трата' : 'Перевод'))}
-        <div class="sm mut">${fmtD(t.date)} · ${where}</div></div><div class="v ${cls}">${sign} ${fmt(t.amount)}</div></div>`;
+        <div class="sm mut">${fmtD(t.date)} · ${t.type === 'out' && !t.adj ? esc(t.cat || 'Другое') + ' · ' : ''}${where}</div></div><div class="v ${cls}">${sign} ${fmt(t.amount)}</div></div>`;
     }).join('') + '</div>';
   }).join('') || '<div class="card mut">Пока нет операций</div>');
+}
+
+function viewStats() {
+  const td = today(), ym = td.slice(0, 7);
+  const addM = (m, k) => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + k, 1); return C.iso(d).slice(0, 7); };
+  const prev = addM(ym, -1);
+  const all = C.live(state.txs).filter(t => !t.adj);
+  const outs = all.filter(t => t.type === 'out');
+  const ins = all.filter(t => t.type === 'in');
+  const sumA = a => a.reduce((s, t) => s + (+t.amount || 0), 0);
+  const inMonth = (a, m) => a.filter(t => t.date.slice(0, 7) === m);
+  const personal = a => a.filter(t => !t.obl && (t.cat || 'Другое') !== 'Аренда и платежи');
+  // текущий месяц
+  const curSpent = sumA(personal(inMonth(outs, ym))), curPay = sumA(inMonth(outs, ym)) - curSpent;
+  const curIn = sumA(inMonth(ins, ym)), prevSpent = sumA(personal(inMonth(outs, prev)));
+  const day = +td.slice(8, 10), dim = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
+  const avg = curSpent / day, forecast = avg * dim;
+  // по периоду
+  const P = { month: ['Этот месяц', t => t.date.slice(0, 7) === ym], prev: ['Прошлый', t => t.date.slice(0, 7) === prev],
+    m3: ['3 месяца', t => t.date.slice(0, 7) >= addM(ym, -2)], all: ['Всё время', () => true] };
+  const sel = outs.filter(P[statPeriod][1]);
+  const byCat = {}; sel.forEach(t => { const c = t.cat || (t.obl ? 'Аренда и платежи' : 'Другое'); byCat[c] = (byCat[c] || 0) + (+t.amount || 0); });
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]), maxC = Math.max(1, ...cats.map(c => c[1])), totSel = sumA(sel);
+  const top = personal(sel).slice().sort((a, b) => b.amount - a.amount).slice(0, 5);
+  // 6 месяцев
+  const months = [...Array(6)].map((_, i) => addM(ym, i - 5));
+  const mv = months.map(m => ({ m, out: sumA(personal(inMonth(outs, m))), inc: sumA(inMonth(ins, m)) }));
+  const maxM = Math.max(1, ...mv.map(x => Math.max(x.out, x.inc)));
+  // по дням текущего месяца
+  const days = [...Array(dim)].map((_, i) => { const d = ym + '-' + String(i + 1).padStart(2, '0'); return sumA(personal(outs.filter(t => t.date === d))); });
+  const maxD = Math.max(1, ...days);
+  const mName = m => C.parse(m + '-01').toLocaleDateString('ru-RU', { month: 'short' });
+  if (!outs.length && !ins.length) return `<h1>Статистика</h1><div class="card mut">Пока нет операций. Добавляй траты кнопкой «+» — здесь появятся графики по категориям и месяцам.</div>`;
+  return `<h1>Статистика</h1>
+  <div class="cols"><div>
+  <div class="card">
+    <div class="mut sm">Личные траты · ${fmtM(ym + '-01')}</div>
+    <div class="big">${fmt(curSpent)}</div>
+    <div class="sm mut">${prevSpent ? (curSpent <= prevSpent ? '<span class="g">' : '<span class="r">') + 'прошлый месяц: ' + fmt(prevSpent) + '</span>' : 'в прошлом месяце трат нет'}</div>
+    <div class="row"><div class="l">В среднем в день</div><div class="v">${fmt(avg)}</div></div>
+    <div class="row"><div class="l">Прогноз на месяц<div class="sm mut">если тратить так же</div></div><div class="v">${fmt(forecast)}</div></div>
+    <div class="row"><div class="l">Платежи (аренда и т.п.)</div><div class="v">${fmt(curPay)}</div></div>
+    <div class="row"><div class="l">Доходы за месяц</div><div class="v g">${fmt(curIn)}</div></div>
+  </div>
+  <h2>По дням (${mName(ym)})</h2>
+  <div class="card"><div class="vbars" style="gap:2px;height:90px">${days.map((v, i) => `<div title="${i + 1}: ${fmt(v)}"><i style="height:${v / maxD * 100}%;${i + 1 === day ? 'background:var(--green)' : ''}"></i>${(i + 1) % 5 === 0 || i === 0 ? i + 1 : '&nbsp;'}</div>`).join('')}</div></div>
+  <h2>По месяцам</h2>
+  <div class="card"><div class="vbars">${mv.map(x => `<div><div style="display:flex;gap:2px;align-items:flex-end;width:100%;height:100%">
+      <i style="height:${x.out / maxM * 100}%"></i><i style="height:${x.inc / maxM * 100}%;background:var(--green)"></i></div>${mName(x.m)}</div>`).join('')}</div>
+    <div class="sm mut" style="margin-top:8px"><span class="dot" style="background:var(--acc)"></span>личные траты <span class="dot" style="background:var(--green);margin-left:10px"></span>доходы</div></div>
+  </div><div>
+  <h2>По категориям</h2>
+  <div class="card">
+    <div class="seg" style="margin-bottom:8px">${Object.entries(P).map(([k, v]) => `<button data-a="statPeriod" data-p="${k}" class="${statPeriod === k ? 'on' : ''}">${v[0]}</button>`).join('')}</div>
+    ${cats.length ? cats.map(([c, v]) => `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><span>${esc(c)}</span><b>${fmt(v)} <span class="mut sm">${Math.round(v / totSel * 100)}%</span></b></div><div class="sbar" style="width:${v / maxC * 100}%"></div></div>`).join('')
+      + `<div class="row"><div class="l"><b>Итого</b></div><div class="v">${fmt(totSel)}</div></div>` : '<div class="mut">Нет трат за этот период</div>'}
+  </div>
+  ${top.length ? `<h2>Самые крупные траты</h2><div class="card">${top.map(t => `<div class="row" data-a="editTx" data-id="${t.id}"><div class="l">${esc(t.note || t.cat || 'Трата')}<div class="sm mut">${fmtD(t.date)} · ${esc(t.cat || 'Другое')}</div></div><div class="v">${fmt(t.amount)}</div></div>`).join('')}</div>` : ''}
+  </div></div>`;
 }
 
 function viewPlan() {
@@ -375,13 +445,14 @@ function txSheet(t) {
     <label>${t.type === 'move' ? 'Откуда' : t.type === 'in' ? 'В конверт' : 'Из конверта'}</label><select id="t-env" data-a2="txEnv">${envOpts(t.env)}</select>
     ${t.type === 'move' ? `<label>Куда</label><select id="t-to">${envOpts(t.to)}</select>` : ''}
     ${warn ? `<div class="alert ${e.type === 'locked' ? 'bad' : 'warn'}" style="margin-top:10px">${warn}</div>` : ''}
+    ${t.type === 'out' ? `<label>Категория</label><div class="chips">${CATS.map(c => `<button data-a="txCat" data-cat="${esc(c)}" class="${(t.cat || 'Другое') === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : ''}
     <label>Описание</label><input id="t-note" value="${esc(t.note || '')}" placeholder="${t.type === 'out' ? 'еда, транспорт…' : ''}">
     <label>Дата</label><input id="t-date" type="date" value="${t.date}">
     <div class="btns"><button class="btn pri" data-a="saveTx">${isNew ? 'Добавить' : 'Сохранить'}</button><button class="btn" data-a="close">Отмена</button>
     ${isNew ? '' : '<button class="btn dan" data-a="delTx">Удалить</button>'}</div>`);
 }
 function readTxForm() {
-  const t = { ...txDraft, amount: numIn($('#t-amount').value), env: $('#t-env').value, note: $('#t-note').value.trim(), date: $('#t-date').value || today() };
+  const t = { ...txDraft, cat: txDraft.cat || 'Другое', amount: numIn($('#t-amount').value), env: $('#t-env').value, note: $('#t-note').value.trim(), date: $('#t-date').value || today() };
   if ($('#t-to')) t.to = $('#t-to').value; else delete t.to;
   return t;
 }
@@ -393,6 +464,8 @@ function envSheet(e) {
     <input type="hidden" id="e-id" value="${e.id}">
     <label>Название</label><input id="e-name" value="${esc(e.name)}">
     <label>Тип</label><select id="e-type">${Object.entries(TYPES).map(([k, n]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    <label>Сумма в конверте сейчас, zł</label><input id="e-bal" inputmode="decimal" value="${Math.round((C.balances(state)[e.id] || 0) * 100) / 100}">
+    <div class="sm mut" style="margin-top:4px">Если изменишь — запишется корректировка (не считается тратой в статистике).</div>
     <label>Заметка</label><input id="e-note" value="${esc(e.note || '')}">
     <div class="btns"><button class="btn pri" data-a="saveEnv">Сохранить</button><button class="btn" data-a="close">Отмена</button>
     ${isNew ? '' : '<button class="btn dan" data-a="delEnv">Удалить</button>'}</div>`);
@@ -412,14 +485,32 @@ function oblSheet(o) {
     ${isNew ? '' : `<button class="btn" data-a="${o.paidTx && state.txs.some(t => t.id === o.paidTx && !t.del) ? 'unpay' : 'pay'}" data-id="${o.id}">${o.paidTx && state.txs.some(t => t.id === o.paidTx && !t.del) ? 'Отменить оплату' : 'Оплачено'}</button><button class="btn dan" data-a="delObl">Удалить</button>`}</div>`);
 }
 
-function reconcileSheet() {
-  const S = C.compute(state, today());
-  openSheet(`<h1>Сверка с банком</h1>
-    <div class="sm mut">По записям на польском счёте должно быть <b>${fmt(S.total)}</b>. Введи, сколько реально показывает банк —
-    разница запишется в выбранный конверт (обычно «Мои деньги»).</div>
-    <label>Реальный баланс польского счёта, zł</label><input id="r-real" inputmode="decimal">
-    <label>Разницу отнести в</label><select id="r-env">${envOpts('own', e => e.type !== 'locked')}</select>
-    <div class="btns"><button class="btn pri" data-a="saveReconcile">Сверить</button><button class="btn" data-a="close">Отмена</button></div>`);
+// Ввод баланса счёта: общая сумма + сколько в каждом конверте; остаток — «Мои деньги»
+function ownId() { return env('own') && !env('own').del ? 'own' : (envs().find(e => e.type === 'free') || envs()[0] || {}).id; }
+function balanceSheet() {
+  const S = C.compute(state, today()), b = S.balances, oid = ownId();
+  const others = envs().filter(e => e.id !== oid);
+  openSheet(`<h1>Баланс польского счёта</h1>
+    <label>Сколько сейчас на счёте всего (смотри в банке), zł</label>
+    <input id="b-total" inputmode="decimal" value="${Math.round(S.total * 100) / 100}" data-live="bal">
+    <h2>Из них</h2>
+    ${others.map(e => `<label><span class="dot" style="background:${TYPE_COLOR[e.type]}"></span>${esc(e.name)}</label>
+      <input class="b-env" data-id="${e.id}" inputmode="decimal" value="${Math.round((b[e.id] || 0) * 100) / 100}" data-live="bal">`).join('')}
+    <div class="card" style="background:var(--card2);margin-top:14px"><div class="row"><div class="l"><span class="dot" style="background:var(--green)"></span>${esc(envN(oid))}<div class="sm mut">= всего − остальные конверты</div></div><div class="v" id="b-own"></div></div></div>
+    <div class="sm mut">Изменения запишутся как «корректировка» — в статистику трат они не попадут.</div>
+    <div class="btns"><button class="btn pri" data-a="saveBalance">Сохранить</button><button class="btn" data-a="close">Отмена</button></div>`);
+  liveBalance();
+}
+function liveBalance() {
+  const tot = numIn($('#b-total').value) || 0;
+  let rest = tot; document.querySelectorAll('.b-env').forEach(i => rest -= numIn(i.value) || 0);
+  const el = $('#b-own'); if (el) { el.textContent = fmt(rest); el.className = 'v ' + (rest < 0 ? 'r' : 'g'); }
+  return rest;
+}
+function adjust(envId, target) {
+  const cur = C.balances(state)[envId] || 0, diff = Math.round((target - cur) * 100) / 100;
+  if (Math.abs(diff) < 0.01) return;
+  upsert('txs', { id: uid(), type: diff > 0 ? 'in' : 'out', amount: Math.abs(diff), env: envId, note: 'Корректировка баланса', date: today(), adj: true });
 }
 
 function addMonth(iso, k) {
@@ -434,6 +525,7 @@ const actions = {
   close: closeSheet,
   addTx(el) { txSheet({ id: uid(), type: el.dataset.type || 'out', amount: '', env: 'own', to: 'piggy', note: '', date: today() }); },
   salary() { txSheet({ id: uid(), type: 'in', amount: state.settings.salary || '', env: 'own', note: 'Зарплата', date: today() }); },
+  txCat(el) { const t = readTxForm(); t.cat = el.dataset.cat; txSheet(t); },
   txType(el) { const t = readTxForm(); t.type = el.dataset.type; if (t.type === 'move' && !t.to) t.to = 'piggy'; txSheet(t); },
   saveTx() {
     const t = readTxForm();
@@ -449,7 +541,10 @@ const actions = {
   saveEnv() {
     const id = $('#e-id').value, old = env(id) || {};
     const name = $('#e-name').value.trim(); if (!name) return alert('Введи название');
-    upsert('envs', { ...old, id, name, type: $('#e-type').value, note: $('#e-note').value.trim() }); closeSheet(); save();
+    upsert('envs', { ...old, id, name, type: $('#e-type').value, note: $('#e-note').value.trim() });
+    const nb = numIn($('#e-bal').value);
+    if (isFinite(nb)) adjust(id, nb);
+    closeSheet(); save();
   },
   delEnv() {
     const id = $('#e-id').value, b = C.balances(state)[id] || 0;
@@ -471,7 +566,7 @@ const actions = {
   delObl() { if (!confirm('Удалить платёж?')) return; remove('obligations', $('#o-id').value); closeSheet(); save(); },
   pay(el) {
     const o = state.obligations.find(x => x.id === el.dataset.id); if (!o) return;
-    const t = { id: uid(), type: 'out', amount: o.amount, env: o.env, note: o.name, date: today(), obl: o.id };
+    const t = { id: uid(), type: 'out', amount: o.amount, env: o.env, note: o.name, date: today(), obl: o.id, cat: 'Аренда и платежи' };
     upsert('txs', t); upsert('obligations', { ...o, paidTx: t.id }); closeSheet(); save();
   },
   unpay(el) {
@@ -483,14 +578,16 @@ const actions = {
     const S = C.compute(state, today()), envId = Object.keys(S.shortByEnv)[0] || 'rent';
     txSheet({ id: uid(), type: 'move', env: 'own', to: envId, amount: Math.round(S.short), note: 'Возврат в фонд аренды', date: today() });
   },
-  reconcile: reconcileSheet,
-  saveReconcile() {
-    const real = numIn($('#r-real').value); if (!isFinite(real)) return alert('Введи сумму');
-    const S = C.compute(state, today()), diff = Math.round((real - S.total) * 100) / 100;
-    if (Math.abs(diff) < 0.01) { alert('Всё сходится ✓'); return closeSheet(); }
-    upsert('txs', { id: uid(), type: diff > 0 ? 'in' : 'out', amount: Math.abs(diff), env: $('#r-env').value, note: 'Сверка с банком', date: today() });
+  editBalance: balanceSheet,
+  saveBalance() {
+    if (!isFinite(numIn($('#b-total').value))) return alert('Введи общую сумму');
+    const rest = liveBalance();
+    if (rest < 0 && !confirm('Сумма конвертов больше общего баланса — «Мои деньги» уйдут в минус. Сохранить?')) return;
+    document.querySelectorAll('.b-env').forEach(i => adjust(i.dataset.id, numIn(i.value) || 0));
+    adjust(ownId(), Math.round(rest * 100) / 100);
     closeSheet(); save();
   },
+  statPeriod(el) { statPeriod = el.dataset.p; render(); },
   saveSettings() {
     const p = { salary: numIn($('#s-salary').value) || 0, salaryDay: Math.max(1, Math.min(31, parseInt($('#s-day').value) || 10)), usd: numIn($('#s-usd').value) || 0, usdRate: numIn($('#s-rate').value) || 0, vnzhTotal: numIn($('#s-vnzh').value) || 0 };
     setSettings(p); save(); alert('Сохранено');
@@ -503,7 +600,15 @@ const actions = {
     a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' }));
     a.download = 'budget-' + today() + '.json'; a.click();
   },
-  reset() { if (!confirm('Стереть всё и вернуть начальные данные? (в Gist тоже)')) return; const d = defaults(); const t = Date.now(); for (const k of ['envs', 'txs', 'obligations']) { state[k].forEach(x => { x.del = true; x.u = t; }); d[k].forEach(x => x.u = t + 1); state[k] = merge({ [k]: state[k] }, { [k]: d[k] })[k]; } state.settings = { ...d.settings, u: t }; save(); }
+  reset() {
+    if (!confirm('Стереть ВСЕ операции, платежи и настройки? Останутся пустые конверты. (На других устройствах тоже)')) return;
+    const t = Date.now();
+    for (const k of ['txs', 'obligations', 'envs']) state[k].forEach(x => { x.del = true; x.u = t; });
+    const fresh = defaultEnvs(t + 1);
+    state.envs = merge({ envs: state.envs }, { envs: fresh }).envs;
+    state.settings = { ...defaults().settings, u: t };
+    save(); alert('Всё сброшено'); tab = 'home'; render();
+  }
 };
 
 document.addEventListener('click', e => {
@@ -512,6 +617,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]');
   if (el && actions[el.dataset.a]) { e.preventDefault(); actions[el.dataset.a](el); }
 });
+document.addEventListener('input', e => { if (e.target.dataset.live === 'bal') liveBalance(); });
 document.addEventListener('change', e => {
   if (e.target.id === 't-env' && txDraft) txSheet(readTxForm());
   if (e.target.id === 'f-import' && e.target.files[0]) {
