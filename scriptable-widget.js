@@ -1,11 +1,26 @@
 // Виджет «Бюджет» для приложения Scriptable (iOS).
-// 1) Вставь свои значения ниже (их показывает приложение в Настройках → Синхронизация).
-// 2) Добавь на экран виджет Scriptable (малый или средний) → долгое нажатие → Изменить → Script: этот скрипт.
+// Ничего в коде менять НЕ нужно: при первом запуске скрипт сам спросит Gist ID и запомнит его.
+// 1) Вставь весь этот код в новый скрипт Scriptable и нажми ▶ — введи Gist ID.
+// 2) Добавь на экран виджет Scriptable → долгое нажатие → Изменить → Script: этот скрипт.
+const KEY = 'budget.gistId';
 const CONFIG = {
-  gistId: 'ВСТАВЬ_GIST_ID',
-  appUrl: 'https://dawruh.github.io/-budget/', // адрес приложения на GitHub Pages (со слэшем в конце)
-  token: '' // необязательно. Если пусто — читаем secret gist без токена (лимит 60 запросов/час — хватает)
+  gistId: '',
+  appUrl: 'https://dawruh.github.io/-budget/',
+  token: ''
 };
+if (args.widgetParameter) CONFIG.gistId = args.widgetParameter.trim();
+if (!CONFIG.gistId && Keychain.contains(KEY)) CONFIG.gistId = Keychain.get(KEY);
+if (!config.runsInWidget && (!CONFIG.gistId || args.queryParameters.reset)) {
+  const a = new Alert();
+  a.title = 'Gist ID';
+  a.message = 'Возьми в приложении: Настройки → Синхронизация → строка gistId (32 символа, НЕ токен ghp_)';
+  a.addTextField('834429cb…', CONFIG.gistId || '');
+  a.addAction('Сохранить'); a.addCancelAction('Отмена');
+  if (await a.present() === 0) {
+    CONFIG.gistId = a.textFieldValue(0).trim().replace(/^.*\//, '');
+    Keychain.set(KEY, CONFIG.gistId);
+  }
+}
 
 const fm = FileManager.local();
 const dir = fm.joinPath(fm.documentsDirectory(), 'budget-widget');
@@ -65,6 +80,7 @@ async function build() {
   w.setPadding(14, 14, 14, 14);
 
   let S, cached = false;
+  if (!CONFIG.gistId) { txt(w, 'Бюджет', 13, MUT, true); w.addSpacer(6); txt(w, 'Открой Scriptable и запусти скрипт ▶, чтобы ввести Gist ID', 11, RED); return w; }
   try {
     const d = await getData(); cached = d.cached;
     const C = await getCalc();
