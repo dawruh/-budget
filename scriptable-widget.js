@@ -90,6 +90,7 @@ async function build() {
     }
     S = C ? C.compute(d.state, C.iso(new Date())) : d.state.summary;
     const lc = d.state.settings && d.state.settings.lastCheck;
+    S.dataAt = d.state.summary && d.state.summary.computedAt;
     S.checkAgo = lc && C ? C.daysBetween(lc, C.iso(new Date())) : null;
     if (!S) throw new Error('Нет данных — открой приложение');
   } catch (e) {
@@ -134,7 +135,8 @@ async function build() {
     }
   }
   w.addSpacer();
-  const foot = txt(w, (cached ? 'офлайн · ' : '') + 'обновлено ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), 9, MUT);
+  const hm = d => d.toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  txt(w, (cached ? 'офлайн · ' : '') + 'виджет ' + hm(new Date()) + (S.dataAt ? ' · данные ' + hm(new Date(S.dataAt)) : ''), 9, MUT);
   return w;
 }
 

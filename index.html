@@ -255,6 +255,8 @@ function viewHome() {
   const tot = Math.max(1, S.green + S.yellow + S.savings + S.red);
   const alerts = [];
   const fresh = !C.live(state.txs).length;
+  if (/⚠/.test(syncMsg)) alerts.push(['bad', `Синхронизация не работает: ${esc(syncMsg.replace('⚠', ''))}<br>Если удалял старый токен — вставь новый в <b>Настройки → Синхронизация → Подключить</b>.`]);
+  if (!token || !gistId) alerts.push(['warn', 'Синхронизация не подключена — виджет и Apple Pay не увидят изменения. <b>Настройки → Синхронизация</b>.']);
   if (fresh) alerts.push(['ok', `<b>Начни отсюда:</b> впиши, сколько сейчас на польском счёте, и раздели эти деньги по конвертам (сколько на ВНЖ, на аренду, в копилке). Остаток будет твоим. <div class="btns"><button class="btn pri" data-a="editBalance">Ввести баланс</button></div>`]);
   const noPlan = S.coverage.filter(c => c.needed <= 0 && c.balance > 0);
   if (noPlan.length) alerts.push(['warn', `В конверте «${esc(noPlan[0].name)}» лежит ${fmt(noPlan[0].balance)}, но нет запланированных платежей — поэтому эти деньги считаются свободными. Добавь платежи (аренда по месяцам) во вкладке <b>Конверты</b>. <div class="btns"><button class="btn sm" data-a="editObl">+ Платёж</button></div>`]);
