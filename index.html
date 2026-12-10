@@ -180,12 +180,16 @@ async function gh(path, opts = {}) {
 async function pull() {
   const g = await gh('/gists/' + gistId);
   const f = g.files && g.files['budget.json'];
-  if (!f) return null;
+  const inbox = {};
+  for (const [name, fl] of Object.entries(g.files || {})) if (/^inbox-/.test(name)) inbox[name] = { content: fl.truncated ? await (await fetch(fl.raw_url, { cache: 'no-store' })).text() : fl.content };
+  if (!f) return { doc: null, inbox };
   const txt = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
-  return JSON.parse(txt);
+  return { doc: JSON.parse(txt), inbox };
 }
-async function push(doc) {
-  await gh('/gists/' + gistId, { method: 'PATCH', body: JSON.stringify({ files: { 'budget.json': { content: JSON.stringify(doc) } } }) });
+async function push(doc, removeFiles) {
+  const files = { 'budget.json': { content: JSON.stringify(doc) } };
+  (removeFiles || []).forEach(n => files[n] = null);
+  await gh('/gists/' + gistId, { method: 'PATCH', body: JSON.stringify({ files }) });
 }
 let syncing = false, syncAgain = false, syncTimer = null;
 function scheduleSync() { if (!token || !gistId) return; clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1200); }
@@ -194,13 +198,17 @@ async function sync() {
   if (syncing) { syncAgain = true; return; }
   syncing = true; setSync('⟳ синхронизация…');
   try {
-    const remote = await pull();
+    const got = await pull(), remote = got.doc;
     const merged = migrate(remote ? merge(state, remote) : merge(state, {}));
-    const changedRemote = !remote || canon(merge(remote, {})) !== canon(merged);
+    const fromPay = C.inboxTxs(got.inbox, merged, today()).filter(t => !merged.txs.some(x => x.id === t.id));
+    fromPay.forEach(t => { t.u = Date.now(); merged.txs.push(t); });
+    const inboxNames = Object.keys(got.inbox);
+    const changedRemote = !remote || inboxNames.length > 0 || canon(merge(remote, {})) !== canon(merged);
     state = merged;
     state.summary = C.compute(state, today());
     localStorage.setItem(K.state, JSON.stringify(state));
-    if (changedRemote) await push(state);
+    if (changedRemote) await push(state, inboxNames);
+    if (fromPay.length) setTimeout(() => alert('Apple Pay: добавлено трат — ' + fromPay.length + '. Категорию можно поменять в «Операциях».'), 50);
     setSync('✓ синхронизировано ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
     render();
   } catch (e) {
@@ -250,6 +258,7 @@ function viewHome() {
   if (fresh) alerts.push(['ok', `<b>Начни отсюда:</b> впиши, сколько сейчас на польском счёте, и раздели эти деньги по конвертам (сколько на ВНЖ, на аренду, в копилке). Остаток будет твоим. <div class="btns"><button class="btn pri" data-a="editBalance">Ввести баланс</button></div>`]);
   const noPlan = S.coverage.filter(c => c.needed <= 0 && c.balance > 0);
   if (noPlan.length) alerts.push(['warn', `В конверте «${esc(noPlan[0].name)}» лежит ${fmt(noPlan[0].balance)}, но нет запланированных платежей — поэтому эти деньги считаются свободными. Добавь платежи (аренда по месяцам) во вкладке <b>Конверты</b>. <div class="btns"><button class="btn sm" data-a="editObl">+ Платёж</button></div>`]);
+  if (!fresh && (!state.settings.lastCheck || C.daysBetween(state.settings.lastCheck, today()) >= 2)) alerts.push(['warn', `Давно не сверялся с банком — цифры могут быть неточными. <div class="btns"><button class="btn sm pri" data-a="dailyCheck">Сверить сейчас</button></div>`]);
   if (!S.salary) alerts.push(['warn', 'Укажи зарплату в <b>Настройках</b> — без неё нельзя посчитать, сколько можно потратить «с докидкой».']);
   if (S.nearShort > 0) alerts.push(['bad', `Не хватает <b>${fmt(S.nearShort)}</b> на платежи до зарплаты (${fmtD(S.nextSalary)})! Срочно докинь из своих.`]);
   if (S.over > 0) alerts.push(['bad', `Перерасход <b>${fmt(S.over)}</b>: свободные деньги кончились, ты уже тратишь отложенное на аренду. Верни с зарплаты.`]);
@@ -283,7 +292,8 @@ function viewHome() {
     <div class="row"><div class="l"><span class="dot" style="background:var(--red)"></span>Нельзя трогать
       <div class="sm mut">ВНЖ ${fmt(S.locked)}${S.nearReserved ? ' + платежи до зарплаты ' + fmt(S.nearReserved) : ''}</div></div><div class="v r">${fmt(S.red)}</div></div>
     <div class="row" data-a="editBalance" style="cursor:pointer"><div class="l"><b>Всего на польском счёте</b><div class="sm mut">нажми, чтобы изменить</div></div><div class="v">${fmt(S.total)} ✎</div></div>
-    <div class="btns"><button class="btn pri" data-a="addTx" data-type="out">− Трата</button><button class="btn" data-a="salary">+ Зарплата</button><button class="btn" data-a="editBalance">✎ Баланс</button></div>
+    <div class="btns"><button class="btn pri" data-a="addTx" data-type="out">− Трата</button><button class="btn" data-a="salary">+ Зарплата</button><button class="btn" data-a="dailyCheck">🏦 Сверка</button></div>
+    <div class="sm mut" style="margin-top:8px">${(() => { const lc = state.settings.lastCheck; if (!lc) return 'Сверки с банком ещё не было'; const d = C.daysBetween(lc, today()); return 'Последняя сверка: ' + (d <= 0 ? 'сегодня' : d === 1 ? 'вчера' : d + ' дн. назад'); })()}</div>
   </div>
   </div><div>
   <h2>Ближайшие платежи</h2>
@@ -314,7 +324,7 @@ function viewOps() {
       const cls = t.type === 'in' ? 'g' : t.type === 'out' ? '' : 'mut';
       const where = t.type === 'move' ? `${esc(envN(t.env))} → ${esc(envN(t.to))}` : esc(envN(t.env));
       return `<div class="row" data-a="editTx" data-id="${t.id}"><div class="l">${esc(t.note || (t.type === 'in' ? 'Доход' : t.type === 'out' ? 'Трата' : 'Перевод'))}
-        <div class="sm mut">${fmtD(t.date)} · ${t.type === 'out' && !t.adj ? esc(t.cat || 'Другое') + ' · ' : ''}${where}</div></div><div class="v ${cls}">${sign} ${fmt(t.amount)}</div></div>`;
+        <div class="sm mut">${fmtD(t.date)} · ${t.auto ? ' Apple Pay · ' : ''}${t.type === 'out' && !t.adj ? esc(t.cat || 'Другое') + ' · ' : ''}${where}</div></div><div class="v ${cls}">${sign} ${fmt(t.amount)}</div></div>`;
     }).join('') + '</div>';
   }).join('') || '<div class="card mut">Пока нет операций</div>');
 }
@@ -420,6 +430,10 @@ function viewSet() {
     <div id="sync" style="text-align:left;margin-top:10px">${esc(syncMsg)}</div>
     ${gistId ? `<div class="sm" style="margin-top:10px">Для виджета Scriptable:<br>gistId: <code>${esc(gistId)}</code><br>appUrl: <code>${esc(location.href.replace(/[#?].*$/, '').replace(/index\.html$/, ''))}</code></div>` : ''}
   </div>
+  ${gistId ? `<h2>Apple Pay → автоматическая запись</h2>
+  <div class="card sm">Для команды iPhone (инструкция в README, раздел 6):<br>
+  URL: <code>https://api.github.com/gists/${esc(gistId)}</code><br>
+  Токен: тот же, что выше. <button class="btn sm" data-a="copyToken">Скопировать токен</button></div>` : ''}
   <h2>Данные</h2>
   <div class="card"><div class="btns" style="margin-top:0">
     <button class="btn" data-a="export">Скачать резервную копию</button>
@@ -507,6 +521,32 @@ function liveBalance() {
   const el = $('#b-own'); if (el) { el.textContent = fmt(rest); el.className = 'v ' + (rest < 0 ? 'r' : 'g'); }
   return rest;
 }
+function dailySheet() {
+  const S = C.compute(state, today());
+  openSheet(`<h1>Сверка с банком</h1>
+    <div class="sm mut">Открой IKO и впиши, сколько сейчас на польском счёте. По записям должно быть <b>${fmt(S.total)}</b>.</div>
+    <label>Баланс в банке, zł</label><input id="d-real" inputmode="decimal" data-live="daily" autofocus>
+    <div id="d-info" class="alert ok" style="margin-top:10px;display:none"></div>
+    <div id="d-opts" style="display:none">
+      <label>Разницу записать как</label>
+      <div class="seg"><button data-a="dKind" data-k="spend" class="on">Трату / доход</button><button data-a="dKind" data-k="adj">Корректировку</button></div>
+      <div id="d-cat"><label>Категория траты</label><select id="d-catsel">${CATS.map(c => `<option ${c === 'Другое' ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <label>Из / в конверт</label><select id="d-env">${envOpts(ownId(), e => e.type !== 'locked')}</select>
+    </div>
+    <div class="btns"><button class="btn pri" data-a="saveDaily">Готово</button><button class="btn" data-a="close">Отмена</button></div>`);
+  dKindVal = 'spend';
+}
+let dKindVal = 'spend';
+function liveDaily() {
+  const S = C.compute(state, today()), real = numIn($('#d-real').value), info = $('#d-info'), opts = $('#d-opts');
+  if (!isFinite(real)) { info.style.display = opts.style.display = 'none'; return; }
+  const diff = Math.round((real - S.total) * 100) / 100;
+  info.style.display = 'block';
+  if (Math.abs(diff) < 0.01) { info.className = 'alert ok'; info.textContent = 'Всё сходится ✓'; opts.style.display = 'none'; return; }
+  info.className = 'alert warn';
+  info.innerHTML = diff < 0 ? `В банке на <b>${fmt(-diff)}</b> меньше — это траты, которые ты не записал.` : `В банке на <b>${fmt(diff)}</b> больше — пришли деньги, которые ты не записал.`;
+  opts.style.display = 'block'; $('#d-cat').style.display = diff < 0 && dKindVal === 'spend' ? 'block' : 'none';
+}
 function adjust(envId, target) {
   const cur = C.balances(state)[envId] || 0, diff = Math.round((target - cur) * 100) / 100;
   if (Math.abs(diff) < 0.01) return;
@@ -579,7 +619,22 @@ const actions = {
     txSheet({ id: uid(), type: 'move', env: 'own', to: envId, amount: Math.round(S.short), note: 'Возврат в фонд аренды', date: today() });
   },
   editBalance: balanceSheet,
+  dailyCheck: dailySheet,
+  dKind(el) { dKindVal = el.dataset.k; document.querySelectorAll('[data-a=dKind]').forEach(b => b.classList.toggle('on', b === el)); liveDaily(); },
+  saveDaily() {
+    const real = numIn($('#d-real').value); if (!isFinite(real)) return alert('Введи баланс');
+    const S = C.compute(state, today()), diff = Math.round((real - S.total) * 100) / 100;
+    if (Math.abs(diff) >= 0.01) {
+      const envId = $('#d-env').value;
+      if (dKindVal === 'adj') adjust(envId, (C.balances(state)[envId] || 0) + diff);
+      else upsert('txs', diff < 0
+        ? { id: uid(), type: 'out', amount: -diff, env: envId, cat: $('#d-catsel').value, note: 'Не записанные траты (сверка)', date: today() }
+        : { id: uid(), type: 'in', amount: diff, env: envId, note: 'Поступление (сверка)', date: today() });
+    }
+    setSettings({ lastCheck: today() }); closeSheet(); save();
+  },
   saveBalance() {
+    setSettings({ lastCheck: today() });
     if (!isFinite(numIn($('#b-total').value))) return alert('Введи общую сумму');
     const rest = liveBalance();
     if (rest < 0 && !confirm('Сумма конвертов больше общего баланса — «Мои деньги» уйдут в минус. Сохранить?')) return;
@@ -593,6 +648,7 @@ const actions = {
     setSettings(p); save(); alert('Сохранено');
   },
   connect,
+  copyToken() { navigator.clipboard.writeText(token).then(() => alert('Токен скопирован'), () => alert(token)); },
   syncNow: sync,
   disconnect() { if (!confirm('Отключить синхронизацию на этом устройстве?')) return; token = ''; gistId = ''; localStorage.removeItem(K.token); localStorage.removeItem(K.gist); syncMsg = ''; render(); },
   export() {
@@ -617,7 +673,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]');
   if (el && actions[el.dataset.a]) { e.preventDefault(); actions[el.dataset.a](el); }
 });
-document.addEventListener('input', e => { if (e.target.dataset.live === 'bal') liveBalance(); });
+document.addEventListener('input', e => { if (e.target.dataset.live === 'bal') liveBalance(); if (e.target.dataset.live === 'daily') liveDaily(); });
 document.addEventListener('change', e => {
   if (e.target.id === 't-env' && txDraft) txSheet(readTxForm());
   if (e.target.id === 'f-import' && e.target.files[0]) {

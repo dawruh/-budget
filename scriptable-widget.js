@@ -34,7 +34,7 @@ async function getData() {
   const gist = JSON.parse(g.text);
   const f = gist.files['budget.json'];
   const content = f.truncated ? (await loadText(f.raw_url, 'raw.json')).text : f.content;
-  return { state: JSON.parse(content), cached: g.cached };
+  return { state: JSON.parse(content), inbox: gist.files, cached: g.cached };
 }
 
 async function getCalc() {
@@ -68,7 +68,13 @@ async function build() {
   try {
     const d = await getData(); cached = d.cached;
     const C = await getCalc();
+    if (C && C.inboxTxs) {
+      const extra = C.inboxTxs(d.inbox, d.state, C.iso(new Date())).filter(t => !(d.state.txs || []).some(x => x.id === t.id));
+      d.state.txs = (d.state.txs || []).concat(extra);
+    }
     S = C ? C.compute(d.state, C.iso(new Date())) : d.state.summary;
+    const lc = d.state.settings && d.state.settings.lastCheck;
+    S.checkAgo = lc && C ? C.daysBetween(lc, C.iso(new Date())) : null;
     if (!S) throw new Error('Нет данных — открой приложение');
   } catch (e) {
     txt(w, 'Бюджет', 13, MUT, true); w.addSpacer(6);
@@ -88,6 +94,7 @@ async function build() {
   if (fam === 'small') {
     left.addSpacer(2);
     if (S.over > 0 || S.nearShort > 0) txt(left, '⚠ перерасход', 11, RED, true);
+    else if (S.checkAgo == null || S.checkAgo >= 2) txt(left, '🏦 сверься с банком', 11, YELLOW);
     else txt(left, 'ВНЖ ' + (S.vnzhOk ? '✓' : '✗') + (cached ? ' · офлайн' : ''), 11, S.vnzhOk ? MUT : RED);
   }
 
@@ -99,6 +106,7 @@ async function build() {
     row('Не трогать', fmt(S.red), RED);
     row('ВНЖ', S.vnzhOk ? 'ОК ✓' : 'не хватает', S.vnzhOk ? GREEN : RED);
     if (S.debt > 0) row('Вернуть', fmt(S.debt), YELLOW);
+    if (S.checkAgo == null || S.checkAgo >= 2) row('Сверка', S.checkAgo == null ? 'не было' : S.checkAgo + ' дн. назад', YELLOW);
     const nx = S.upcoming && S.upcoming[0];
     if (nx) {
       const d = new Date(nx.due + 'T12:00:00');

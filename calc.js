@@ -114,6 +114,34 @@ var BudgetCalc = (function () {
     };
   }
 
-  return { compute: compute, balances: balances, unpaid: unpaid, nextSalary: nextSalary, iso: iso, parse: parse, daysBetween: daysBetween, live: live };
+  // Траты, присланные командой Apple Pay в файлы inbox-*.json gist'а
+  function parseAmount(v) {
+    var t = String(v == null ? '' : v).replace(/\s|\u00a0/g, '').replace(/[^0-9,.\-]/g, '');
+    if (t.indexOf(',') >= 0 && t.indexOf('.') >= 0) t = t.lastIndexOf(',') > t.lastIndexOf('.') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+    else t = t.replace(',', '.');
+    var n = Math.abs(parseFloat(t));
+    return isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  }
+  function inboxTxs(files, state, todayStr) {
+    var own = 'own', envs = live(state.envs);
+    if (!envs.some(function (e) { return e.id === 'own'; })) { var f = envs.filter(function (e) { return e.type === 'free'; })[0]; own = f ? f.id : (envs[0] || {}).id; }
+    var out = [];
+    Object.keys(files || {}).forEach(function (name) {
+      if (!/^inbox-/.test(name)) return;
+      var d = {}; var raw = files[name].content || '';
+      try { d = JSON.parse(raw); } catch (e) {
+        var m = raw.match(/amount"?\s*[:=]\s*"?([^",}]+)/i), mm = raw.match(/merchant"?\s*[:=]\s*"?([^"}]*)/i);
+        d = { amount: m ? m[1] : raw, merchant: mm ? mm[1] : '' };
+      }
+      var a = parseAmount(d.amount);
+      if (!a) return;
+      var ts = name.match(/(\d{4})(\d{2})(\d{2})/);
+      out.push({ id: 'ap-' + name.replace(/\.json$/, ''), type: 'out', amount: a, env: own, cat: d.category || 'Другое',
+        note: (d.merchant || 'Apple Pay').toString().trim().slice(0, 60), date: ts ? ts[1] + '-' + ts[2] + '-' + ts[3] : todayStr, auto: 'applepay', u: 2 });
+    });
+    return out;
+  }
+
+  return { inboxTxs: inboxTxs, parseAmount: parseAmount, compute: compute, balances: balances, unpaid: unpaid, nextSalary: nextSalary, iso: iso, parse: parse, daysBetween: daysBetween, live: live };
 })();
 if (typeof module !== 'undefined') module.exports = BudgetCalc;
