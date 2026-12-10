@@ -259,11 +259,12 @@ function viewHome() {
   const noPlan = S.coverage.filter(c => c.needed <= 0 && c.balance > 0);
   if (noPlan.length) alerts.push(['warn', `В конверте «${esc(noPlan[0].name)}» лежит ${fmt(noPlan[0].balance)}, но нет запланированных платежей — поэтому эти деньги считаются свободными. Добавь платежи (аренда по месяцам) во вкладке <b>Конверты</b>. <div class="btns"><button class="btn sm" data-a="editObl">+ Платёж</button></div>`]);
   if (!fresh && (!state.settings.lastCheck || C.daysBetween(state.settings.lastCheck, today()) >= 2)) alerts.push(['warn', `Давно не сверялся с банком — цифры могут быть неточными. <div class="btns"><button class="btn sm pri" data-a="dailyCheck">Сверить сейчас</button></div>`]);
-  if (!S.salary) alerts.push(['warn', 'Укажи зарплату в <b>Настройках</b> — без неё нельзя посчитать, сколько можно потратить «с докидкой».']);
+  if (!S.salary) alerts.push(['warn', 'Отметь зарплату кнопкой <b>«+ Зарплата»</b>, когда придёт (или укажи примерную сумму в Настройках) — без неё нельзя посчитать «с докидкой».']);
+  if (S.vnzhSpare != null && S.vnzhSpare >= 0 && S.green > S.vnzhSpare) alerts.push(['warn', `Осторожно: если потратишь больше <b>${fmt(S.vnzhSpare)}</b>, всех денег на счетах станет меньше, чем нужно для ВНЖ (${fmt(S.vnzhNeed)}).`]);
   if (S.nearShort > 0) alerts.push(['bad', `Не хватает <b>${fmt(S.nearShort)}</b> на платежи до зарплаты (${fmtD(S.nextSalary)})! Срочно докинь из своих.`]);
   if (S.over > 0) alerts.push(['bad', `Перерасход <b>${fmt(S.over)}</b>: свободные деньги кончились, ты уже тратишь отложенное на аренду. Верни с зарплаты.`]);
   if (S.short > 0) alerts.push(['warn', `В конверте на платежи не хватает <b>${fmt(S.short)}</b> — нужно докинуть с зарплаты. <button class="btn sm" data-a="repay">Вернуть</button>`]);
-  if (!S.vnzhOk) alerts.push(['bad', `Для ВНЖ не хватает <b>${fmt(S.vnzhNeed - S.vnzhHave)}</b> (есть ${fmt(S.vnzhHave)} из ${fmt(S.vnzhNeed)}).`]);
+  if (!S.vnzhOk) alerts.push(['bad', `Для ВНЖ не хватает <b>${fmt(S.vnzhNeed - S.vnzhHave)}</b>: на обоих счетах ${fmt(S.vnzhHave)}, нужно ${fmt(S.vnzhNeed)}.`]);
   const cov = S.coverage.map(c => {
     if (c.needed <= 0) return '';
     const txt = c.surplus >= 0
@@ -279,7 +280,7 @@ function viewHome() {
   <div class="card">
     <div class="mut sm">Можно тратить спокойно</div>
     <div class="big g">${fmt(S.green)}</div>
-    <div class="mut sm">≈ ${fmt(S.perDay)} в день · до зарплаты ${S.daysLeft} дн. (${fmtD(S.nextSalary)})</div>
+    <div class="mut sm">≈ ${fmt(S.perDay)} в день · до зарплаты ≤ ${S.daysLeft} дн. (не позже ${fmtD(S.nextSalary)})</div>
     <div class="bar">
       <i style="width:${S.green / tot * 100}%;background:var(--green)"></i>
       <i style="width:${S.yellow / tot * 100}%;background:var(--yellow)"></i>
@@ -291,7 +292,7 @@ function viewHome() {
     <div class="row"><div class="l"><span class="dot" style="background:var(--blue)"></span>Копилка<div class="sm mut">в крайнем случае</div></div><div class="v b">${fmt(S.savings)}</div></div>
     <div class="row"><div class="l"><span class="dot" style="background:var(--red)"></span>Нельзя трогать
       <div class="sm mut">ВНЖ ${fmt(S.locked)}${S.nearReserved ? ' + платежи до зарплаты ' + fmt(S.nearReserved) : ''}</div></div><div class="v r">${fmt(S.red)}</div></div>
-    <div class="row" data-a="editBalance" style="cursor:pointer"><div class="l"><b>Всего на польском счёте</b><div class="sm mut">нажми, чтобы изменить</div></div><div class="v">${fmt(S.total)} ✎</div></div>
+    <div class="row" data-a="editBalance" style="cursor:pointer"><div class="l"><b>Всего денег</b><div class="sm mut">польский ${fmt(S.pln)}${S.usd ? ' + ' + S.usd.toLocaleString('ru-RU') + ' $ ≈ ' + fmt(S.usdPln) : ''} · нажми, чтобы изменить</div></div><div class="v">${fmt(S.total)} ✎</div></div>
     <div class="btns"><button class="btn pri" data-a="addTx" data-type="out">− Трата</button><button class="btn" data-a="salary">+ Зарплата</button><button class="btn" data-a="dailyCheck">🏦 Сверка</button></div>
     <div class="sm mut" style="margin-top:8px">${(() => { const lc = state.settings.lastCheck; if (!lc) return 'Сверки с банком ещё не было'; const d = C.daysBetween(lc, today()); return 'Последняя сверка: ' + (d <= 0 ? 'сегодня' : d === 1 ? 'вчера' : d + ' дн. назад'); })()}</div>
   </div>
@@ -303,10 +304,12 @@ function viewHome() {
   </div>
   ${cov ? `<h2>Хватит ли на платежи</h2><div class="card">${cov}</div>` : ''}
   <h2>ВНЖ</h2>
-  ${!S.vnzhNeed && !S.usd && !S.locked ? '<div class="card sm mut">Укажи в Настройках долларовый счёт и сколько нужно для ВНЖ — тут появится проверка.</div>' : `<div class="card">
-    <div class="row"><div class="l">Польский счёт (резерв)</div><div class="v">${fmt(S.locked)}</div></div>
-    <div class="row"><div class="l">Долларовый счёт<div class="sm mut">${S.usd.toLocaleString('ru-RU')} $ × ${state.settings.usdRate}</div></div><div class="v">${fmt(S.usdPln)}</div></div>
-    <div class="row"><div class="l"><b>Итого / нужно</b></div><div class="v ${S.vnzhOk ? 'g' : 'r'}">${fmt(S.vnzhHave)} / ${fmt(S.vnzhNeed)} ${S.vnzhOk ? '✓' : '✗'}</div></div>
+  ${!S.vnzhNeed ? '<div class="card sm mut">Укажи в Настройках, сколько всего нужно для ВНЖ — тут появится проверка.</div>' : `<div class="card">
+    <div class="row"><div class="l">Польский счёт</div><div class="v">${fmt(S.pln)}</div></div>
+    <div class="row"><div class="l">Долларовый счёт<div class="sm mut">${S.usd.toLocaleString('ru-RU')} $ × ${S.rate}${state.settings.rateDate ? ' (NBP ' + fmtD(state.settings.rateDate) + ')' : ''}</div></div><div class="v">${fmt(S.usdPln)}</div></div>
+    <div class="row"><div class="l"><b>Все деньги / нужно</b></div><div class="v ${S.vnzhOk ? 'g' : 'r'}">${fmt(S.vnzhHave)} / ${fmt(S.vnzhNeed)} ${S.vnzhOk ? '✓' : '✗'}</div></div>
+    <div class="row"><div class="l">Можно потратить, не уронив сумму для ВНЖ</div><div class="v ${S.vnzhSpare >= 0 ? '' : 'r'}">${fmt(S.vnzhSpare)}</div></div>
+    <div class="row"><div class="l">Из них отложено в «Резерв на ВНЖ»</div><div class="v">${fmt(S.locked)}</div></div>
   </div>`}
   </div></div>`;
 }
@@ -393,7 +396,7 @@ function viewPlan() {
   const obs = C.live(state.obligations).slice().sort((a, b) => a.due < b.due ? -1 : 1);
   const unpaid = new Set(C.unpaid(state).map(o => o.id));
   return `<h1>Конверты и платежи</h1>
-  <div class="card sm mut">Все конверты лежат на одном польском счёте — это просто «мысленное» деление денег:
+  <div class="card sm mut">Все конверты — это мысленное деление ВСЕХ твоих денег (польский счёт + доллары по курсу):
   <span class="g">свободные</span> можно тратить, <span class="y">целевые</span> — только на платежи,
   <span class="b">копилка</span> — твои сбережения, <span class="r">неприкосновенные</span> — резерв на ВНЖ.</div>
   <h2>Конверты</h2><div class="card">` + envs().map(e => `
@@ -407,16 +410,17 @@ function viewPlan() {
 }
 
 function viewSet() {
-  const s = state.settings;
+  const s = state.settings, SI = C.salaryInfo(state, today());
   return `<h1>Настройки</h1>
   <div class="card">
     <div class="grid2">
-      <div><label>Зарплата в месяц (на руки), zł</label><input id="s-salary" inputmode="decimal" value="${s.salary || ''}" placeholder="например 4500"></div>
-      <div><label>День зарплаты</label><input id="s-day" inputmode="numeric" value="${s.salaryDay}"></div>
-      <div><label>Долларовый счёт, $</label><input id="s-usd" inputmode="decimal" value="${s.usd}"></div>
-      <div><label>Курс $ → zł</label><input id="s-rate" inputmode="decimal" value="${s.usdRate}"></div>
+      <div><label>Примерная зарплата, zł</label><input id="s-salary" inputmode="decimal" value="${s.salary || ''}" placeholder="${SI.avg ? 'среднее ' + Math.round(SI.avg) : 'пусто = среднее'}"></div>
+      <div><label>Приходит не позже … числа</label><input id="s-day" inputmode="numeric" value="${s.salaryDay}"></div>
     </div>
-    <label>Сколько всего нужно для ВНЖ, zł (злотые + доллары)</label><input id="s-vnzh" inputmode="decimal" value="${s.vnzhTotal}">
+    <div class="sm mut" style="margin-top:6px">Зарплата нефиксированная? Оставь сумму пустой — посчитаю среднее по последним трём (отмечай их кнопкой «+ Зарплата»). Дату ставь самую позднюю: если придёт раньше — просто отметь, и отсчёт пойдёт до следующего месяца.</div>
+    <label>Следующая зарплата точно будет (необязательно)</label><input id="s-next" type="date" value="${s.nextSalaryDate || ''}">
+    <label>Курсовая разница по долларам идёт в конверт</label><select id="s-fx">${envOpts(s.fxEnv || 'vnzh')}</select>
+    <label>Сколько всего денег нужно для ВНЖ, zł (на обоих счетах)</label><input id="s-vnzh" inputmode="decimal" value="${s.vnzhTotal}">
     <div class="sm mut" style="margin-top:6px">Мама: 1010×15 + 2100×15 + 200 = 46 850 zł</div>
     <div class="btns"><button class="btn pri" data-a="saveSettings">Сохранить</button></div>
   </div>
@@ -460,6 +464,7 @@ function txSheet(t) {
     ${t.type === 'move' ? `<label>Куда</label><select id="t-to">${envOpts(t.to)}</select>` : ''}
     ${warn ? `<div class="alert ${e.type === 'locked' ? 'bad' : 'warn'}" style="margin-top:10px">${warn}</div>` : ''}
     ${t.type === 'out' ? `<label>Категория</label><div class="chips">${CATS.map(c => `<button data-a="txCat" data-cat="${esc(c)}" class="${(t.cat || 'Другое') === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : ''}
+    ${t.type === 'in' ? `<div class="btns"><button class="btn sm ${t.salary ? 'pri' : ''}" data-a="txSal">${t.salary ? '✓ ' : ''}Это зарплата</button></div>` : ''}
     <label>Описание</label><input id="t-note" value="${esc(t.note || '')}" placeholder="${t.type === 'out' ? 'еда, транспорт…' : ''}">
     <label>Дата</label><input id="t-date" type="date" value="${t.date}">
     <div class="btns"><button class="btn pri" data-a="saveTx">${isNew ? 'Добавить' : 'Сохранить'}</button><button class="btn" data-a="close">Отмена</button>
@@ -504,10 +509,14 @@ function ownId() { return env('own') && !env('own').del ? 'own' : (envs().find(e
 function balanceSheet() {
   const S = C.compute(state, today()), b = S.balances, oid = ownId();
   const others = envs().filter(e => e.id !== oid);
-  openSheet(`<h1>Баланс польского счёта</h1>
-    <label>Сколько сейчас на счёте всего (смотри в банке), zł</label>
-    <input id="b-total" inputmode="decimal" value="${Math.round(S.total * 100) / 100}" data-live="bal">
-    <h2>Из них</h2>
+  openSheet(`<h1>Все мои деньги</h1>
+    <div class="grid2">
+      <div><label>Польский счёт, zł</label><input id="b-pln" inputmode="decimal" value="${Math.round(S.pln * 100) / 100}" data-live="bal"></div>
+      <div><label>Долларовый счёт, $</label><input id="b-usd" inputmode="decimal" value="${S.usd || 0}" data-live="bal"></div>
+    </div>
+    <label>Курс $ → zł <button class="btn sm" data-a="fetchRate" style="margin-left:6px">Курс NBP</button></label><input id="b-rate" inputmode="decimal" value="${S.rate || ''}" data-live="bal">
+    <div class="card" style="background:var(--card2);margin-top:12px"><div class="row"><div class="l"><b>Всего денег</b><div class="sm mut">польский + доллары по курсу</div></div><div class="v" id="b-sum"></div></div></div>
+    <h2>Как они делятся (мысленно)</h2>
     ${others.map(e => `<label><span class="dot" style="background:${TYPE_COLOR[e.type]}"></span>${esc(e.name)}</label>
       <input class="b-env" data-id="${e.id}" inputmode="decimal" value="${Math.round((b[e.id] || 0) * 100) / 100}" data-live="bal">`).join('')}
     <div class="card" style="background:var(--card2);margin-top:14px"><div class="row"><div class="l"><span class="dot" style="background:var(--green)"></span>${esc(envN(oid))}<div class="sm mut">= всего − остальные конверты</div></div><div class="v" id="b-own"></div></div></div>
@@ -515,8 +524,9 @@ function balanceSheet() {
     <div class="btns"><button class="btn pri" data-a="saveBalance">Сохранить</button><button class="btn" data-a="close">Отмена</button></div>`);
   liveBalance();
 }
+function balTotal() { return (numIn($('#b-pln').value) || 0) + (numIn($('#b-usd').value) || 0) * (numIn($('#b-rate').value) || 0); }
 function liveBalance() {
-  const tot = numIn($('#b-total').value) || 0;
+  const tot = balTotal(); const sEl = $('#b-sum'); if (sEl) sEl.textContent = fmt(tot);
   let rest = tot; document.querySelectorAll('.b-env').forEach(i => rest -= numIn(i.value) || 0);
   const el = $('#b-own'); if (el) { el.textContent = fmt(rest); el.className = 'v ' + (rest < 0 ? 'r' : 'g'); }
   return rest;
@@ -524,7 +534,7 @@ function liveBalance() {
 function dailySheet() {
   const S = C.compute(state, today());
   openSheet(`<h1>Сверка с банком</h1>
-    <div class="sm mut">Открой IKO и впиши, сколько сейчас на польском счёте. По записям должно быть <b>${fmt(S.total)}</b>.</div>
+    <div class="sm mut">Открой IKO и впиши, сколько сейчас на <b>польском</b> счёте (злотые). По записям должно быть <b>${fmt(S.pln)}</b>. Доллары меняются в «✎ Баланс».</div>
     <label>Баланс в банке, zł</label><input id="d-real" inputmode="decimal" data-live="daily" autofocus>
     <div id="d-info" class="alert ok" style="margin-top:10px;display:none"></div>
     <div id="d-opts" style="display:none">
@@ -540,7 +550,7 @@ let dKindVal = 'spend';
 function liveDaily() {
   const S = C.compute(state, today()), real = numIn($('#d-real').value), info = $('#d-info'), opts = $('#d-opts');
   if (!isFinite(real)) { info.style.display = opts.style.display = 'none'; return; }
-  const diff = Math.round((real - S.total) * 100) / 100;
+  const diff = Math.round((real - S.pln) * 100) / 100;
   info.style.display = 'block';
   if (Math.abs(diff) < 0.01) { info.className = 'alert ok'; info.textContent = 'Всё сходится ✓'; opts.style.display = 'none'; return; }
   info.className = 'alert warn';
@@ -564,7 +574,8 @@ function addMonth(iso, k) {
 const actions = {
   close: closeSheet,
   addTx(el) { txSheet({ id: uid(), type: el.dataset.type || 'out', amount: '', env: 'own', to: 'piggy', note: '', date: today() }); },
-  salary() { txSheet({ id: uid(), type: 'in', amount: state.settings.salary || '', env: 'own', note: 'Зарплата', date: today() }); },
+  salary() { const si = C.salaryInfo(state, today()); txSheet({ id: uid(), type: 'in', amount: si.lastAmount || state.settings.salary || '', env: ownId(), note: 'Зарплата', salary: true, date: today() }); },
+  txSal(el) { const t = readTxForm(); t.salary = !t.salary; txSheet(t); },
   txCat(el) { const t = readTxForm(); t.cat = el.dataset.cat; txSheet(t); },
   txType(el) { const t = readTxForm(); t.type = el.dataset.type; if (t.type === 'move' && !t.to) t.to = 'piggy'; txSheet(t); },
   saveTx() {
@@ -619,11 +630,12 @@ const actions = {
     txSheet({ id: uid(), type: 'move', env: 'own', to: envId, amount: Math.round(S.short), note: 'Возврат в фонд аренды', date: today() });
   },
   editBalance: balanceSheet,
+  async fetchRate() { const r = await nbpRate(); if (r) { $('#b-rate').value = r.mid; liveBalance(); } else alert('Не удалось получить курс NBP — введи вручную'); },
   dailyCheck: dailySheet,
   dKind(el) { dKindVal = el.dataset.k; document.querySelectorAll('[data-a=dKind]').forEach(b => b.classList.toggle('on', b === el)); liveDaily(); },
   saveDaily() {
     const real = numIn($('#d-real').value); if (!isFinite(real)) return alert('Введи баланс');
-    const S = C.compute(state, today()), diff = Math.round((real - S.total) * 100) / 100;
+    const S = C.compute(state, today()), diff = Math.round((real - S.pln) * 100) / 100;
     if (Math.abs(diff) >= 0.01) {
       const envId = $('#d-env').value;
       if (dKindVal === 'adj') adjust(envId, (C.balances(state)[envId] || 0) + diff);
@@ -635,16 +647,19 @@ const actions = {
   },
   saveBalance() {
     setSettings({ lastCheck: today() });
-    if (!isFinite(numIn($('#b-total').value))) return alert('Введи общую сумму');
+    if (!isFinite(numIn($('#b-pln').value))) return alert('Введи баланс польского счёта');
+    const usd = numIn($('#b-usd').value) || 0, rate = numIn($('#b-rate').value) || 0;
+    if (usd && !rate) return alert('Введи курс доллара');
     const rest = liveBalance();
-    if (rest < 0 && !confirm('Сумма конвертов больше общего баланса — «Мои деньги» уйдут в минус. Сохранить?')) return;
+    if (rest < 0 && !confirm('Сумма конвертов больше всех денег — «Мои деньги» уйдут в минус. Сохранить?')) return;
+    setSettings({ usd, usdRate: rate, usdBooked: Math.round(usd * rate * 100) / 100 });
     document.querySelectorAll('.b-env').forEach(i => adjust(i.dataset.id, numIn(i.value) || 0));
     adjust(ownId(), Math.round(rest * 100) / 100);
     closeSheet(); save();
   },
   statPeriod(el) { statPeriod = el.dataset.p; render(); },
   saveSettings() {
-    const p = { salary: numIn($('#s-salary').value) || 0, salaryDay: Math.max(1, Math.min(31, parseInt($('#s-day').value) || 10)), usd: numIn($('#s-usd').value) || 0, usdRate: numIn($('#s-rate').value) || 0, vnzhTotal: numIn($('#s-vnzh').value) || 0 };
+    const p = { salary: numIn($('#s-salary').value) || 0, salaryDay: Math.max(1, Math.min(31, parseInt($('#s-day').value) || 10)), nextSalaryDate: $('#s-next').value || '', fxEnv: $('#s-fx').value, vnzhTotal: numIn($('#s-vnzh').value) || 0 };
     setSettings(p); save(); alert('Сохранено');
   },
   connect,
@@ -682,8 +697,21 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { render(); sync(); } });
 
+async function nbpRate() {
+  try {
+    const r = await fetch('https://api.nbp.pl/api/exchangerates/rates/a/usd/?format=json', { cache: 'no-store' });
+    if (!r.ok) return null; const j = await r.json(); const x = j.rates[0]; return { mid: x.mid, date: x.effectiveDate };
+  } catch (e) { return null; }
+}
+// Раз в день обновляем курс; изменение стоимости долларов уходит в конверт fxEnv
+async function autoRate() {
+  const s = state.settings; if (!s.usd || s.rateDate === today()) return;
+  const r = await nbpRate(); if (!r || r.mid === s.usdRate) { if (r) setSettings({ rateDate: today() }); return; }
+  setSettings({ usdRate: r.mid, rateDate: today() }); save();
+}
+
 save(true);
-sync();
+sync().then(autoRate);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 </script>
 </body>

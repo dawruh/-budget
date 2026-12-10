@@ -27,7 +27,30 @@ var BudgetCalc = (function () {
       else if (t.type === 'out') b[t.env] = (b[t.env] || 0) - a;
       else if (t.type === 'move') { b[t.env] = (b[t.env] || 0) - a; b[t.to] = (b[t.to] || 0) + a; }
     });
+    // Долларовый счёт входит в общие деньги. Курсовая разница с момента последнего ввода баланса
+    // (usd × курс − usdBooked) прибавляется к конверту fxEnv (по умолчанию — резерв на ВНЖ).
+    var s = state.settings || {};
+    var fx = num(s.usd) * num(s.usdRate) - num(s.usdBooked);
+    if (Math.abs(fx) > 0.001) {
+      var envs = live(state.envs), target = s.fxEnv;
+      if (!envs.some(function (e) { return e.id === target; })) target = envs.some(function (e) { return e.id === 'vnzh'; }) ? 'vnzh' : envs.some(function (e) { return e.id === 'own'; }) ? 'own' : (envs[0] || {}).id;
+      if (target) b[target] = (b[target] || 0) + fx;
+    }
     return b;
+  }
+  function addDays(str, n) { var d = parse(str); d.setDate(d.getDate() + n); return iso(d); }
+  function isSalary(t) { return t.type === 'in' && !t.adj && (t.salary || /зарплат/i.test(t.note || '')); }
+  // Ожидаемая зарплата: явная настройка, иначе среднее трёх последних; следующая дата — консервативно «не позже N числа»
+  function salaryInfo(state, todayStr) {
+    var s = state.settings || {};
+    var sal = live(state.txs).filter(isSalary).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    var last = sal.length ? sal[sal.length - 1] : null;
+    var recent = sal.slice(-3), avg = recent.length ? sum(recent) / recent.length : 0;
+    var expected = num(s.salary) || avg;
+    var from = todayStr;
+    if (last && daysBetween(last.date, todayStr) < 20) { var f = addDays(last.date, 15); if (f > from) from = f; }
+    var ns = (s.nextSalaryDate && s.nextSalaryDate > todayStr) ? s.nextSalaryDate : nextSalary(num(s.salaryDay) || 10, from);
+    return { next: ns, expected: expected, avg: avg, last: last ? last.date : null, lastAmount: last ? num(last.amount) : 0, fromHistory: !num(s.salary) && !!avg };
   }
 
   // Неоплаченные обязательства (оплачено = есть живая операция paidTx)
@@ -45,7 +68,7 @@ var BudgetCalc = (function () {
     var s = state.settings || {};
     var envs = live(state.envs);
     var bal = balances(state);
-    var ns = nextSalary(num(s.salaryDay) || 10, todayStr);
+    var si = salaryInfo(state, todayStr), ns = si.next;
     var ob = unpaid(state);
     var envName = {};
     envs.forEach(function (e) { envName[e.id] = e.name; });
@@ -87,7 +110,7 @@ var BudgetCalc = (function () {
     var green = Math.max(0, F);
     var over = Math.max(0, -F);
     var debt = over + short;
-    var salary = num(s.salary);
+    var salary = si.expected;
     var room = Math.max(0, salary - debt);
     var yellow = Math.max(0, Math.min(borrow - over, room));
     nearShort += Math.max(0, over - borrow);
@@ -95,7 +118,9 @@ var BudgetCalc = (function () {
     var total = 0; Object.keys(bal).forEach(function (k) { total += bal[k]; });
     var usd = num(s.usd), rate = num(s.usdRate);
     var usdPln = usd * rate;
-    var vnzhHave = locked + usdPln, vnzhNeed = num(s.vnzhTotal);
+    var vnzhHave = total, vnzhNeed = num(s.vnzhTotal);   // для ВНЖ считаются все деньги на обоих счетах
+    var pln = total - usdPln;
+    var vnzhSpare = vnzhNeed ? total - vnzhNeed : null; // сколько можно потратить, не опустившись ниже суммы для ВНЖ
 
     return {
       today: todayStr, nextSalary: ns, daysLeft: daysLeft,
@@ -104,7 +129,7 @@ var BudgetCalc = (function () {
       over: over, debt: debt, short: short, shortByEnv: shortByEnv, nearShort: nearShort,
       borrow: borrow, salary: salary, salaryRoom: room,
       freeBal: freeBal, freeNear: freeNear, extra: extra,
-      total: total, usd: usd, usdPln: usdPln, vnzhHave: vnzhHave, vnzhNeed: vnzhNeed,
+      total: total, pln: pln, vnzhSpare: vnzhSpare, salaryInfo: si, usd: usd, rate: rate, usdPln: usdPln, vnzhHave: vnzhHave, vnzhNeed: vnzhNeed,
       vnzhOk: vnzhHave >= vnzhNeed,
       coverage: coverage, balances: bal,
       upcoming: ob.slice(0, 6).map(function (o) {
@@ -143,6 +168,6 @@ var BudgetCalc = (function () {
     return out;
   }
 
-  return { inboxTxs: inboxTxs, parseAmount: parseAmount, compute: compute, balances: balances, unpaid: unpaid, nextSalary: nextSalary, iso: iso, parse: parse, daysBetween: daysBetween, live: live };
+  return { inboxTxs: inboxTxs, parseAmount: parseAmount, compute: compute, salaryInfo: salaryInfo, isSalary: isSalary, addDays: addDays, balances: balances, unpaid: unpaid, nextSalary: nextSalary, iso: iso, parse: parse, daysBetween: daysBetween, live: live };
 })();
 if (typeof module !== 'undefined') module.exports = BudgetCalc;
