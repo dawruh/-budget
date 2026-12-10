@@ -129,7 +129,8 @@ var BudgetCalc = (function () {
     Object.keys(files || {}).forEach(function (name) {
       if (!/^inbox-/.test(name)) return;
       var d = {}; var raw = files[name].content || '';
-      try { d = JSON.parse(raw); } catch (e) {
+      if (raw.indexOf('|') >= 0 && raw.trim()[0] !== '{') { var parts = raw.split('|'); d = { amount: parts[0], merchant: parts.slice(1).join('|') }; }
+      else try { d = JSON.parse(raw); } catch (e) {
         var m = raw.match(/amount"?\s*[:=]\s*"?([^",}]+)/i), mm = raw.match(/merchant"?\s*[:=]\s*"?([^"}]*)/i);
         d = { amount: m ? m[1] : raw, merchant: mm ? mm[1] : '' };
       }
