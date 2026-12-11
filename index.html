@@ -522,7 +522,7 @@ function balanceSheet() {
     <div class="card" style="background:var(--card2);margin-top:12px"><div class="row"><div class="l"><b>Всего денег</b><div class="sm mut">польский + доллары по курсу + наличные</div></div><div class="v" id="b-sum"></div></div></div>
     <h2>Как они делятся (мысленно)</h2>
     ${others.map(e => `<label><span class="dot" style="background:${TYPE_COLOR[e.type]}"></span>${esc(e.name)}</label>
-      <input class="b-env" data-id="${e.id}" ${e.cash ? 'data-cash="1"' : ''} inputmode="decimal" value="${Math.round((b[e.id] || 0) * 100) / 100}" data-live="bal">
+      <input class="b-env" data-id="${e.id}" ${e.cash ? 'data-cash="1"' : ''} ${e.id === fxId() ? 'data-fx="1"' : ''} inputmode="decimal" value="${Math.round(((b[e.id] || 0) - (e.id === fxId() ? S.usdPln : 0)) * 100) / 100}" data-live="bal">
       ${e.cash ? '<div class="sm mut">наличные — прибавляются к общей сумме</div>' : ''}${e.id === fxId() ? '<div class="sm mut" id="b-fxhint"></div>' : ''}`).join('')}
     <div class="card" style="background:var(--card2);margin-top:14px"><div class="row"><div class="l"><span class="dot" style="background:var(--green)"></span>${esc(envN(oid))}<div class="sm mut">= всего − остальные конверты</div></div><div class="v" id="b-own"></div></div></div>
     <div class="sm mut">Изменения запишутся как «корректировка» — в статистику трат они не попадут.</div>
@@ -533,12 +533,12 @@ function fxId() { const s = state.settings; return envs().some(e => e.id === s.f
 function balTotal() {
   let cash = 0; document.querySelectorAll('.b-env[data-cash]').forEach(i => cash += numIn(i.value) || 0);
   const usdPln = (numIn($('#b-usd').value) || 0) * (numIn($('#b-rate').value) || 0);
-  const h = $('#b-fxhint'); if (h) h.textContent = usdPln ? 'сюда входят доллары: ' + fmt(usdPln) + ' + злотые сверху' : '';
+  const h = $('#b-fxhint'); if (h) h.textContent = usdPln ? 'впиши только злотые — доллары (' + fmt(usdPln) + ') добавятся сюда сами' : '';
   return (numIn($('#b-pln').value) || 0) + usdPln + cash;
 }
 function liveBalance() {
   const tot = balTotal(); const sEl = $('#b-sum'); if (sEl) sEl.textContent = fmt(tot);
-  let rest = tot; document.querySelectorAll('.b-env').forEach(i => rest -= numIn(i.value) || 0);
+  let rest = tot; document.querySelectorAll('.b-env').forEach(i => rest -= (numIn(i.value) || 0) + (i.dataset.fx ? (numIn($('#b-usd').value) || 0) * (numIn($('#b-rate').value) || 0) : 0));
   const el = $('#b-own'); if (el) { el.textContent = fmt(rest); el.className = 'v ' + (rest < 0 ? 'r' : 'g'); }
   return rest;
 }
@@ -664,7 +664,7 @@ const actions = {
     const rest = liveBalance();
     if (rest < 0 && !confirm('Сумма конвертов больше всех денег — «Мои деньги» уйдут в минус. Сохранить?')) return;
     setSettings({ usd, usdRate: rate, usdBooked: Math.round(usd * rate * 100) / 100 });
-    document.querySelectorAll('.b-env').forEach(i => adjust(i.dataset.id, numIn(i.value) || 0));
+    document.querySelectorAll('.b-env').forEach(i => adjust(i.dataset.id, (numIn(i.value) || 0) + (i.dataset.fx ? Math.round(usd * rate * 100) / 100 : 0)));
     adjust(ownId(), Math.round(rest * 100) / 100);
     closeSheet(); save();
   },
