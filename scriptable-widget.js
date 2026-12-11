@@ -76,7 +76,7 @@ async function build() {
   const w = new ListWidget();
   w.backgroundColor = Color.dynamic(new Color('#ffffff'), new Color('#15181e'));
   w.url = CONFIG.appUrl;
-  w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
+  w.refreshAfterDate = new Date(Date.now() + 5 * 60 * 1000); // iOS всё равно решает сама, но просим почаще
   w.setPadding(14, 14, 14, 14);
 
   let S, cached = false;
