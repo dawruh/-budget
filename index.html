@@ -295,7 +295,7 @@ function viewHome() {
     <div class="row"><div class="l"><span class="dot" style="background:var(--red)"></span>Нельзя трогать
       <div class="sm mut">ВНЖ ${fmt(S.locked)}${S.nearReserved ? ' + платежи до зарплаты ' + fmt(S.nearReserved) : ''}</div></div><div class="v r">${fmt(S.red)}</div></div>
     <div class="row" data-a="editBalance" style="cursor:pointer"><div class="l"><b>Всего денег</b><div class="sm mut">польский ${fmt(S.pln)}${S.usd ? ' + ' + S.usd.toLocaleString('ru-RU') + ' $ ≈ ' + fmt(S.usdPln) : ''} · нажми, чтобы изменить</div></div><div class="v">${fmt(S.total)} ✎</div></div>
-    <div class="btns"><button class="btn pri" data-a="addTx" data-type="out">− Трата</button><button class="btn" data-a="salary">+ Зарплата</button><button class="btn" data-a="dailyCheck">🏦 Сверка</button></div>
+    <div class="btns"><button class="btn pri" data-a="addTx" data-type="out">− Трата</button><button class="btn" data-a="salary">+ Зарплата</button><button class="btn" data-a="dailyCheck">🏦 Сверка</button><button class="btn" data-a="editBalance">✎ Баланс</button></div>
     <div class="sm mut" style="margin-top:8px">${(() => { const lc = state.settings.lastCheck; if (!lc) return 'Сверки с банком ещё не было'; const d = C.daysBetween(lc, today()); return 'Последняя сверка: ' + (d <= 0 ? 'сегодня' : d === 1 ? 'вчера' : d + ' дн. назад'); })()}</div>
   </div>
   </div><div>
