@@ -312,6 +312,7 @@ function viewHome() {
     <div class="row"><div class="l"><b>Все деньги / нужно</b></div><div class="v ${S.vnzhOk ? 'g' : 'r'}">${fmt(S.vnzhHave)} / ${fmt(S.vnzhNeed)} ${S.vnzhOk ? '✓' : '✗'}</div></div>
     <div class="row"><div class="l">Можно потратить, не уронив сумму для ВНЖ</div><div class="v ${S.vnzhSpare >= 0 ? '' : 'r'}">${fmt(S.vnzhSpare)}</div></div>
     <div class="row"><div class="l">Из них отложено в «Резерв на ВНЖ»</div><div class="v">${fmt(S.locked)}</div></div>
+    ${S.cash ? `<div class="row"><div class="l">Наличные (копилка) — не на счёте<div class="sm mut">если внесёшь на счёт перед подачей: ${fmt(S.vnzhHave + S.cash)}</div></div><div class="v">${fmt(S.cash)}</div></div>` : ''}
   </div>`}
   </div></div>`;
 }
@@ -329,7 +330,7 @@ function viewOps() {
       const cls = t.type === 'in' ? 'g' : t.type === 'out' ? '' : 'mut';
       const where = t.type === 'move' ? `${esc(envN(t.env))} → ${esc(envN(t.to))}` : esc(envN(t.env));
       return `<div class="row" data-a="editTx" data-id="${t.id}"><div class="l">${esc(t.note || (t.type === 'in' ? 'Доход' : t.type === 'out' ? 'Трата' : 'Перевод'))}
-        <div class="sm mut">${fmtD(t.date)} · ${t.auto ? ' Apple Pay · ' : ''}${t.type === 'out' && !t.adj ? esc(t.cat || 'Другое') + ' · ' : ''}${where}</div></div><div class="v ${cls}">${sign} ${fmt(t.amount)}</div></div>`;
+        <div class="sm mut">${fmtD(t.date)} · ${t.auto ? ' Apple Pay · ' : ''}${t.hist ? 'история · ' : ''}${t.type === 'out' && !t.adj ? esc(t.cat || 'Другое') + ' · ' : ''}${where}</div></div><div class="v ${cls}">${sign} ${fmt(t.amount)}</div></div>`;
     }).join('') + '</div>';
   }).join('') || '<div class="card mut">Пока нет операций</div>');
 }
@@ -485,6 +486,7 @@ function envSheet(e) {
     <input type="hidden" id="e-id" value="${e.id}">
     <label>Название</label><input id="e-name" value="${esc(e.name)}">
     <label>Тип</label><select id="e-type">${Object.entries(TYPES).map(([k, n]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    <div class="btns"><label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--fg)"><input type="checkbox" id="e-cash" ${e.cash ? 'checked' : ''}> Наличные (лежат не на счёте)</label></div>
     <label>Сумма в конверте сейчас, zł</label><input id="e-bal" inputmode="decimal" value="${Math.round((C.balances(state)[e.id] || 0) * 100) / 100}">
     <div class="sm mut" style="margin-top:4px">Если изменишь — запишется корректировка (не считается тратой в статистике).</div>
     <label>Заметка</label><input id="e-note" value="${esc(e.note || '')}">
@@ -517,16 +519,23 @@ function balanceSheet() {
       <div><label>Долларовый счёт, $</label><input id="b-usd" inputmode="decimal" value="${S.usd || 0}" data-live="bal"></div>
     </div>
     <label>Курс $ → zł <button class="btn sm" data-a="fetchRate" style="margin-left:6px">Курс NBP</button></label><input id="b-rate" inputmode="decimal" value="${S.rate || ''}" data-live="bal">
-    <div class="card" style="background:var(--card2);margin-top:12px"><div class="row"><div class="l"><b>Всего денег</b><div class="sm mut">польский + доллары по курсу</div></div><div class="v" id="b-sum"></div></div></div>
+    <div class="card" style="background:var(--card2);margin-top:12px"><div class="row"><div class="l"><b>Всего денег</b><div class="sm mut">польский + доллары по курсу + наличные</div></div><div class="v" id="b-sum"></div></div></div>
     <h2>Как они делятся (мысленно)</h2>
     ${others.map(e => `<label><span class="dot" style="background:${TYPE_COLOR[e.type]}"></span>${esc(e.name)}</label>
-      <input class="b-env" data-id="${e.id}" inputmode="decimal" value="${Math.round((b[e.id] || 0) * 100) / 100}" data-live="bal">`).join('')}
+      <input class="b-env" data-id="${e.id}" ${e.cash ? 'data-cash="1"' : ''} inputmode="decimal" value="${Math.round((b[e.id] || 0) * 100) / 100}" data-live="bal">
+      ${e.cash ? '<div class="sm mut">наличные — прибавляются к общей сумме</div>' : ''}${e.id === fxId() ? '<div class="sm mut" id="b-fxhint"></div>' : ''}`).join('')}
     <div class="card" style="background:var(--card2);margin-top:14px"><div class="row"><div class="l"><span class="dot" style="background:var(--green)"></span>${esc(envN(oid))}<div class="sm mut">= всего − остальные конверты</div></div><div class="v" id="b-own"></div></div></div>
     <div class="sm mut">Изменения запишутся как «корректировка» — в статистику трат они не попадут.</div>
     <div class="btns"><button class="btn pri" data-a="saveBalance">Сохранить</button><button class="btn" data-a="close">Отмена</button></div>`);
   liveBalance();
 }
-function balTotal() { return (numIn($('#b-pln').value) || 0) + (numIn($('#b-usd').value) || 0) * (numIn($('#b-rate').value) || 0); }
+function fxId() { const s = state.settings; return envs().some(e => e.id === s.fxEnv) ? s.fxEnv : envs().some(e => e.id === 'vnzh') ? 'vnzh' : ownId(); }
+function balTotal() {
+  let cash = 0; document.querySelectorAll('.b-env[data-cash]').forEach(i => cash += numIn(i.value) || 0);
+  const usdPln = (numIn($('#b-usd').value) || 0) * (numIn($('#b-rate').value) || 0);
+  const h = $('#b-fxhint'); if (h) h.textContent = usdPln ? 'сюда входят доллары: ' + fmt(usdPln) + ' + злотые сверху' : '';
+  return (numIn($('#b-pln').value) || 0) + usdPln + cash;
+}
 function liveBalance() {
   const tot = balTotal(); const sEl = $('#b-sum'); if (sEl) sEl.textContent = fmt(tot);
   let rest = tot; document.querySelectorAll('.b-env').forEach(i => rest -= numIn(i.value) || 0);
@@ -594,7 +603,7 @@ const actions = {
   saveEnv() {
     const id = $('#e-id').value, old = env(id) || {};
     const name = $('#e-name').value.trim(); if (!name) return alert('Введи название');
-    upsert('envs', { ...old, id, name, type: $('#e-type').value, note: $('#e-note').value.trim() });
+    upsert('envs', { ...old, id, name, type: $('#e-type').value, note: $('#e-note').value.trim(), cash: $('#e-cash').checked });
     const nb = numIn($('#e-bal').value);
     if (isFinite(nb)) adjust(id, nb);
     closeSheet(); save();

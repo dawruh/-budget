@@ -22,6 +22,7 @@ var BudgetCalc = (function () {
     var b = {};
     live(state.envs).forEach(function (e) { b[e.id] = 0; });
     live(state.txs).forEach(function (t) {
+      if (t.hist) return; // траты до начала учёта — только для статистики
       var a = num(t.amount);
       if (t.type === 'in') b[t.env] = (b[t.env] || 0) + a;
       else if (t.type === 'out') b[t.env] = (b[t.env] || 0) - a;
@@ -45,12 +46,14 @@ var BudgetCalc = (function () {
     var s = state.settings || {};
     var sal = live(state.txs).filter(isSalary).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     var last = sal.length ? sal[sal.length - 1] : null;
-    var recent = sal.slice(-3), avg = recent.length ? sum(recent) / recent.length : 0;
+    // зарплат может быть несколько в месяц (две работы) — считаем помесячные суммы
+    var byM = {}; sal.forEach(function (t) { var m = t.date.slice(0, 7); byM[m] = (byM[m] || 0) + num(t.amount); });
+    var months = Object.keys(byM).sort().slice(-3), avg = months.length ? months.reduce(function (a, m) { return a + byM[m]; }, 0) / months.length : 0;
     var expected = num(s.salary) || avg;
     var from = todayStr;
     if (last && daysBetween(last.date, todayStr) < 20) { var f = addDays(last.date, 15); if (f > from) from = f; }
     var ns = (s.nextSalaryDate && s.nextSalaryDate > todayStr) ? s.nextSalaryDate : nextSalary(num(s.salaryDay) || 10, from);
-    return { next: ns, expected: expected, avg: avg, last: last ? last.date : null, lastAmount: last ? num(last.amount) : 0, fromHistory: !num(s.salary) && !!avg };
+    return { next: ns, expected: expected, avg: avg, last: last ? last.date : null, lastAmount: last ? num(last.amount) : 0, lastMonthTotal: months.length ? byM[months[months.length - 1]] : 0, fromHistory: !num(s.salary) && !!avg };
   }
 
   // Неоплаченные обязательства (оплачено = есть живая операция paidTx)
@@ -119,8 +122,10 @@ var BudgetCalc = (function () {
     var usd = num(s.usd), rate = num(s.usdRate);
     var usdPln = usd * rate;
     var vnzhHave = total, vnzhNeed = num(s.vnzhTotal);   // для ВНЖ считаются все деньги на обоих счетах
-    var pln = total - usdPln;
-    var vnzhSpare = vnzhNeed ? total - vnzhNeed : null; // сколько можно потратить, не опустившись ниже суммы для ВНЖ
+    var cash = 0; envs.forEach(function (e) { if (e.cash) cash += bal[e.id] || 0; });
+    var pln = total - usdPln - cash;          // польский счёт = всё − доллары − наличные
+    vnzhHave = total - cash;                  // для ВНЖ — только деньги на счетах
+    var vnzhSpare = vnzhNeed ? vnzhHave - vnzhNeed : null; // сколько можно потратить, не опустившись ниже суммы для ВНЖ
 
     return {
       today: todayStr, nextSalary: ns, daysLeft: daysLeft,
@@ -129,7 +134,7 @@ var BudgetCalc = (function () {
       over: over, debt: debt, short: short, shortByEnv: shortByEnv, nearShort: nearShort,
       borrow: borrow, salary: salary, salaryRoom: room,
       freeBal: freeBal, freeNear: freeNear, extra: extra,
-      total: total, pln: pln, vnzhSpare: vnzhSpare, salaryInfo: si, usd: usd, rate: rate, usdPln: usdPln, vnzhHave: vnzhHave, vnzhNeed: vnzhNeed,
+      total: total, pln: pln, cash: cash, vnzhSpare: vnzhSpare, salaryInfo: si, usd: usd, rate: rate, usdPln: usdPln, vnzhHave: vnzhHave, vnzhNeed: vnzhNeed,
       vnzhOk: vnzhHave >= vnzhNeed,
       coverage: coverage, balances: bal,
       upcoming: ob.slice(0, 6).map(function (o) {
