@@ -444,6 +444,7 @@ function viewSet() {
   <h2>Данные</h2>
   <div class="card"><div class="btns" style="margin-top:0">
     <button class="btn" data-a="export">Скачать резервную копию</button>
+    <button class="btn pri" data-a="paste">📋 Вставить из буфера</button>
     <label class="btn" style="margin:0;color:var(--fg);font-size:16px">Загрузить копию<input type="file" id="f-import" accept=".json" hidden></label>
     <button class="btn dan" data-a="reset">Сбросить к начальным</button>
   </div></div>`;
@@ -568,6 +569,16 @@ function liveDaily() {
   info.innerHTML = diff < 0 ? `В банке на <b>${fmt(-diff)}</b> меньше — это траты, которые ты не записал.` : `В банке на <b>${fmt(diff)}</b> больше — пришли деньги, которые ты не записал.`;
   opts.style.display = 'block'; $('#d-cat').style.display = diff < 0 && dKindVal === 'spend' ? 'block' : 'none';
 }
+// Импорт: файл или текст из буфера. Записи без отметки времени получают текущую — чтобы обновить старые.
+function importText(txt) {
+  const d = JSON.parse(String(txt).trim()), t = Date.now();
+  if (!d.txs && !d.obligations && !d.envs) throw new Error('это не данные трекера');
+  for (const k of ['envs', 'txs', 'obligations']) d[k] = (d[k] || []).map(x => ({ env: 'own', ...x, u: x.u || t }));
+  d.envs = d.envs.filter(e => e.name);
+  const before = C.live(state.txs).length;
+  state = merge(state, d); save();
+  alert('Загружено ✓ Операций: ' + C.live(state.txs).length + ' (было ' + before + ')');
+}
 function adjust(envId, target) {
   const cur = C.balances(state)[envId] || 0, diff = Math.round((target - cur) * 100) / 100;
   if (Math.abs(diff) < 0.01) return;
@@ -674,6 +685,13 @@ const actions = {
     setSettings(p); save(); alert('Сохранено');
   },
   connect,
+  async paste() {
+    let txt = '';
+    try { txt = await navigator.clipboard.readText(); } catch (e) { }
+    if (!txt || txt.trim()[0] !== '{') txt = prompt('Вставь сюда скопированный текст (начинается с {):') || '';
+    if (!txt.trim()) return;
+    try { importText(txt); } catch (err) { alert('Ошибка: ' + err.message); }
+  },
   copyToken() { navigator.clipboard.writeText(token).then(() => alert('Токен скопирован'), () => alert(token)); },
   syncNow: sync,
   disconnect() { if (!confirm('Отключить синхронизацию на этом устройстве?')) return; token = ''; gistId = ''; localStorage.removeItem(K.token); localStorage.removeItem(K.gist); syncMsg = ''; render(); },
@@ -703,7 +721,7 @@ document.addEventListener('input', e => { if (e.target.dataset.live === 'bal') l
 document.addEventListener('change', e => {
   if (e.target.id === 't-env' && txDraft) txSheet(readTxForm());
   if (e.target.id === 'f-import' && e.target.files[0]) {
-    e.target.files[0].text().then(txt => { const d = JSON.parse(txt); if (!d.envs || !d.txs) throw new Error('не тот файл'); state = merge(state, d); save(); alert('Загружено'); }).catch(err => alert('Ошибка: ' + err.message));
+    e.target.files[0].text().then(importText).catch(err => alert('Ошибка: ' + err.message));
   }
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { render(); sync(); } });
